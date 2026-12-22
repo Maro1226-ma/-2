@@ -1,0 +1,8 @@
+{
+  "name": " نور",
+  "description": "تطبيق إسلامي شامل لمواقيت الصلاة، الآذان، بوصلة القبلة، الأذكار اليومية، السبحة الإلكترونية، وآيات وتأملات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

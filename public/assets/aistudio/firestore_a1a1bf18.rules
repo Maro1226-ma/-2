@@ -1,0 +1,83 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.selectedCityId is string && data.selectedCityId.size() >= 1 && data.selectedCityId.size() <= 60 &&
+             data.selectedMuezzinId is string && data.selectedMuezzinId.size() >= 1 && data.selectedMuezzinId.size() <= 60 &&
+             data.selectedReciterId is string && data.selectedReciterId.size() >= 1 && data.selectedReciterId.size() <= 60 &&
+             data.hasanaatPoints is int && data.hasanaatPoints >= 0 && data.hasanaatPoints <= 100000000 &&
+             data.lifetimePoints is int && data.lifetimePoints >= 0 && data.lifetimePoints <= 100000000 &&
+             data.tasbihLifetime is int && data.tasbihLifetime >= 0 && data.tasbihLifetime <= 100000000 &&
+             data.memorizedCount is int && data.memorizedCount >= 0 && data.memorizedCount <= 114 &&
+             data.paradiseTotal is int && data.paradiseTotal >= 0 && data.paradiseTotal <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      // Strictly private PII isolation: only owner can read their own profile
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'selectedCityId', 'selectedMuezzinId',
+                         'selectedReciterId', 'hasanaatPoints', 'lifetimePoints',
+                         'tasbihLifetime', 'memorizedCount', 'paradiseTotal',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'selectedCityId', 'selectedMuezzinId', 'selectedReciterId',
+                         'hasanaatPoints', 'lifetimePoints', 'tasbihLifetime',
+                         'memorizedCount', 'paradiseTotal', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl',
+                         'selectedCityId', 'selectedMuezzinId', 'selectedReciterId',
+                         'hasanaatPoints', 'lifetimePoints', 'tasbihLifetime',
+                         'memorizedCount', 'paradiseTotal', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+  }
+}

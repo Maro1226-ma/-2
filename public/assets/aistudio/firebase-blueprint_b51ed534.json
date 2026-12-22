@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and spiritual progress backup for Noor Islamic Companion.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google Sign-In (1-100 characters)."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional email address from Google Sign-In (omitted when null)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Optional profile avatar URL from Google Sign-In (omitted when null)."
+        },
+        "selectedCityId": {
+          "type": "string",
+          "description": "Selected prayer calculation city identifier."
+        },
+        "selectedMuezzinId": {
+          "type": "string",
+          "description": "Selected default muezzin identifier."
+        },
+        "selectedReciterId": {
+          "type": "string",
+          "description": "Selected default Quran reciter identifier."
+        },
+        "hasanaatPoints": {
+          "type": "integer",
+          "description": "Current available Hasanaat points."
+        },
+        "lifetimePoints": {
+          "type": "integer",
+          "description": "Total lifetime earned Hasanaat points."
+        },
+        "tasbihLifetime": {
+          "type": "integer",
+          "description": "Lifetime tasbih count."
+        },
+        "memorizedCount": {
+          "type": "integer",
+          "description": "Count of memorized Quran surahs (0-114)."
+        },
+        "paradiseTotal": {
+          "type": "integer",
+          "description": "Total built Paradise garden items."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written with FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sync timestamp written with FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "selectedCityId",
+        "selectedMuezzinId",
+        "selectedReciterId",
+        "hasanaatPoints",
+        "lifetimePoints",
+        "tasbihLifetime",
+        "memorizedCount",
+        "paradiseTotal",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Strictly owner-private profile and cloud backup document."
+    }
+  }
+}

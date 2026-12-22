@@ -1,11 +1,6 @@
-<div align="center">
+# نور — تطبيق أندرويد
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+تطبيق إسلامي يومي لنظام Android مبني بلغة Kotlin وJetpack Compose، ويضم مواقيت الصلاة، بوصلة القبلة الدوّارة، مكتبة المؤذنين والأذان في الخلفية، القرآن الكريم مع قراء متعددين، الأذكار الصوتية التلقائية في الخلفية، السبحة، والمزامنة السحابية عبر حساب Google.
 
-  <h1>Built with AI Studio</h2>
-
-  <p>The fastest path from prompt to production with Gemini.</p>
-
-  <a href="https://aistudio.google.com/apps">Start building</a>
-
-</div>
+## البناء والنشر
+- افتح قائمة **Publish / Export** في AI Studio لإنشاء ملف **APK** للتثبيت المباشر على هواتف Android أو ملف **AAB** للنشر على Google Play.
