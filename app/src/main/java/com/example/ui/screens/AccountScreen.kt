@@ -60,6 +60,7 @@ fun AccountScreen(
     state: NoorUiState,
     cloudSyncState: CloudSyncState,
     onSyncNow: () -> Unit,
+    onRequestSignIn: () -> Unit = {},
     onSignOutComplete: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -75,7 +76,7 @@ fun AccountScreen(
     ) {
         SubScreenTopBar(
             title = "حسابي والمزامنة",
-            subtitle = user?.email ?: "حساب Google",
+            subtitle = user?.email ?: "وضع محلي (بدون حساب)",
             onBack = onBack
         )
 
@@ -125,14 +126,14 @@ fun AccountScreen(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = user?.displayName?.takeIf { it.isNotBlank() } ?: "مستخدم نور",
+                                text = if (user == null) "مستخدم ضيف" else (user.displayName?.takeIf { it.isNotBlank() } ?: "مستخدم نور"),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = user?.email ?: "مسجّل عبر Google",
+                                text = user?.email ?: "البيانات محفوظة محلياً على هذا الجهاز",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFCDE5DC),
                                 maxLines = 1,
@@ -213,17 +214,33 @@ fun AccountScreen(
                         AccountStatBox("المحفوظ", state.prefs.memorizedSurahNumbers.size.toString())
                     }
 
-                    Button(
-                        onClick = onSyncNow,
-                        enabled = cloudSyncState !is CloudSyncState.Syncing,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("account_sync_now_button")
-                    ) {
-                        Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("مزامنة بياناتي الآن", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                    if (user == null) {
+                        Button(
+                            onClick = onRequestSignIn,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("account_sign_in_button")
+                        ) {
+                            Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("تسجيل الدخول بـ Google للمزامنة", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        }
+                    } else {
+                        Button(
+                            onClick = onSyncNow,
+                            enabled = cloudSyncState !is CloudSyncState.Syncing,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("account_sync_now_button")
+                        ) {
+                            Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("مزامنة بياناتي الآن", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                        }
                     }
                 }
             }
@@ -254,29 +271,31 @@ fun AccountScreen(
                 }
             }
 
-            OutlinedButton(
-                onClick = {
-                    signOutUser(
-                        credentialManager = credentialManager,
-                        scope = scope,
-                        onSignOutComplete = onSignOutComplete
+            if (user != null) {
+                OutlinedButton(
+                    onClick = {
+                        signOutUser(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onSignOutComplete = onSignOutComplete
+                        )
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("account_sign_out_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
                     )
-                },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("account_sign_out_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Logout,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.size(8.dp))
-                Text("تسجيل الخروج", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("تسجيل الخروج", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                }
             }
         }
     }

@@ -37,6 +37,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +66,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalNoorColors
@@ -73,6 +75,8 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -102,6 +106,19 @@ private fun getDefaultWebClientId(context: Context): String? {
     }
 }
 
+internal fun getFirebaseAuthOrNull(context: Context): FirebaseAuth? {
+    return try {
+        val appContext = context.applicationContext
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
+        if (FirebaseApp.getApps(appContext).isNotEmpty()) Firebase.auth else null
+    } catch (e: Exception) {
+        Log.w("Auth", "FirebaseAuth unavailable: ${e.message}")
+        null
+    }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -109,7 +126,11 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val auth = getFirebaseAuthOrNull(context) ?: run {
+        onUnauthenticated()
+        return
+    }
+    if (auth.currentUser != null) {
         onAuthSuccess()
         return
     }
@@ -134,7 +155,7 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -159,8 +180,12 @@ fun onGoogleSignInClicked(
         onAuthError("تعذّر فتح نافذة تسجيل الدخول على هذا الجهاز.")
         return
     }
+    val auth = getFirebaseAuthOrNull(context) ?: run {
+        onAuthError("خدمة Google Sign-In غير مفعّلة في هذه النسخة. اضغط على «متابعة بدون تسجيل الدخول» بالأسفل.")
+        return
+    }
     val clientId = getDefaultWebClientId(context) ?: run {
-        onAuthError("إعداد Google Sign-In غير مكتمل: لم يتم العثور على معرف العميل.")
+        onAuthError("إعداد Google Sign-In غير مكتمل في هذه النسخة. يمكنك الضغط على «متابعة بدون تسجيل الدخول» بالأسفل.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -172,19 +197,22 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
                 onAuthError("نوع الحساب المحدد غير مدعوم.")
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthError("تم إلغاء نافذة تسجيل الدخول أو تعذّر فتحها على هذا الجهاز. يمكنك المتابعة بدون تسجيل الدخول.")
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credential available: ${e.message}", e)
+            onAuthError("لا يوجد حساب Google جاهز على هذا الجهاز أو أن النسخة خارج Google Play. يمكنك المتابعة بدون تسجيل الدخول.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "تعذّر تسجيل الدخول بحساب Google.")
+            onAuthError("تعذّر تسجيل الدخول بحساب Google (${e.localizedMessage ?: "خطأ في المصادقة"}). يمكنك المتابعة بدون تسجيل الدخول.")
         }
     }
 }
@@ -201,7 +229,13 @@ fun signOutUser(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    if (FirebaseApp.getApps(FirebaseApp.getInstance().applicationContext).isNotEmpty()) {
+                        Firebase.auth.signOut()
+                    }
+                } catch (e: Exception) {
+                    Log.w("Auth", "Sign out skipped: ${e.message}")
+                }
                 onSignOutComplete()
             }
         }
@@ -211,6 +245,7 @@ fun signOutUser(
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onContinueWithoutSignIn: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -407,6 +442,22 @@ fun AuthScreen(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                 }
+            }
+
+            OutlinedButton(
+                onClick = onContinueWithoutSignIn,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.2.dp, Color(0x99F6D992)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF6D992)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("continue_guest_button")
+            ) {
+                Text(
+                    text = "متابعة بدون تسجيل الدخول",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                )
             }
 
             // Helpful account creation & email/password note

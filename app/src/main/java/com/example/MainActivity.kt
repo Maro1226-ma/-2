@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -97,11 +98,10 @@ import com.example.ui.screens.StoriesScreen
 import com.example.ui.screens.TajweedScreen
 import com.example.ui.screens.TasbihScreen
 import com.example.ui.screens.VoiceDhikrScreen
+import com.example.ui.screens.getFirebaseAuthOrNull
 import com.example.ui.theme.NoorTheme
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 
@@ -112,26 +112,34 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: NoorViewModel = viewModel()
             val state by viewModel.uiState.collectAsStateWithLifecycle()
-            val authUserFlow = remember {
+            val appContext = LocalContext.current.applicationContext
+            val firebaseAuth = remember(appContext) { getFirebaseAuthOrNull(appContext) }
+            val authUserFlow = remember(firebaseAuth) {
                 callbackFlow<FirebaseUser?> {
-                    val auth = Firebase.auth
-                    trySend(auth.currentUser)
-                    val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                    if (firebaseAuth == null) {
+                        trySend(null)
+                        awaitClose { }
+                    } else {
                         trySend(firebaseAuth.currentUser)
+                        val listener = FirebaseAuth.AuthStateListener { auth ->
+                            trySend(auth.currentUser)
+                        }
+                        firebaseAuth.addAuthStateListener(listener)
+                        awaitClose { firebaseAuth.removeAuthStateListener(listener) }
                     }
-                    auth.addAuthStateListener(listener)
-                    awaitClose { auth.removeAuthStateListener(listener) }
                 }
             }
-            val currentUser by authUserFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+            val currentUser by authUserFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
+            var continueWithoutSignIn by rememberSaveable { mutableStateOf(false) }
 
             NoorTheme(themeMode = state.prefs.themeMode) {
                 val signedInUser = currentUser
-                if (signedInUser == null) {
+                if (signedInUser == null && !continueWithoutSignIn) {
                     AuthScreen(
-                        onAuthSuccess = { /* AuthStateListener transitions automatically */ }
+                        onAuthSuccess = { continueWithoutSignIn = false },
+                        onContinueWithoutSignIn = { continueWithoutSignIn = true }
                     )
-                } else {
+                } else if (signedInUser != null) {
                     val appContext = LocalContext.current.applicationContext
                     key(signedInUser.uid) {
                         val cloudSyncViewModel: CloudSyncViewModel = viewModel(
@@ -157,9 +165,32 @@ class MainActivity : ComponentActivity() {
                             currentUser = signedInUser,
                             cloudSyncState = cloudSyncState,
                             onSyncNow = { cloudSyncViewModel.syncPrefs(state.prefs) },
-                            onSignOutComplete = { viewModel.closeSubScreen() }
+                            onRequestSignIn = {
+                                continueWithoutSignIn = false
+                                viewModel.closeSubScreen()
+                            },
+                            onSignOutComplete = {
+                                continueWithoutSignIn = false
+                                viewModel.closeSubScreen()
+                            }
                         )
                     }
+                } else {
+                    NoorAppShell(
+                        viewModel = viewModel,
+                        state = state,
+                        currentUser = null,
+                        cloudSyncState = CloudSyncState.Idle,
+                        onSyncNow = {},
+                        onRequestSignIn = {
+                            continueWithoutSignIn = false
+                            viewModel.closeSubScreen()
+                        },
+                        onSignOutComplete = {
+                            continueWithoutSignIn = false
+                            viewModel.closeSubScreen()
+                        }
+                    )
                 }
             }
         }
@@ -216,9 +247,10 @@ private val navDestinations = listOf(
 private fun NoorAppShell(
     viewModel: NoorViewModel,
     state: NoorUiState,
-    currentUser: FirebaseUser,
+    currentUser: FirebaseUser?,
     cloudSyncState: CloudSyncState,
     onSyncNow: () -> Unit,
+    onRequestSignIn: () -> Unit,
     onSignOutComplete: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -330,6 +362,7 @@ private fun NoorAppShell(
                             currentUser = currentUser,
                             cloudSyncState = cloudSyncState,
                             onSyncNow = onSyncNow,
+                            onRequestSignIn = onRequestSignIn,
                             onSignOutComplete = onSignOutComplete
                         )
                     }
@@ -387,6 +420,7 @@ private fun NoorAppShell(
                         currentUser = currentUser,
                         cloudSyncState = cloudSyncState,
                         onSyncNow = onSyncNow,
+                        onRequestSignIn = onRequestSignIn,
                         onSignOutComplete = onSignOutComplete
                     )
                 }
@@ -399,9 +433,10 @@ private fun NoorAppShell(
 private fun MainViewport(
     viewModel: NoorViewModel,
     state: NoorUiState,
-    currentUser: FirebaseUser,
+    currentUser: FirebaseUser?,
     cloudSyncState: CloudSyncState,
     onSyncNow: () -> Unit,
+    onRequestSignIn: () -> Unit,
     onSignOutComplete: () -> Unit
 ) {
     AnimatedContent(
@@ -510,6 +545,7 @@ private fun MainViewport(
                     state = state,
                     cloudSyncState = cloudSyncState,
                     onSyncNow = onSyncNow,
+                    onRequestSignIn = onRequestSignIn,
                     onSignOutComplete = onSignOutComplete,
                     onBack = { viewModel.closeSubScreen() }
                 )
