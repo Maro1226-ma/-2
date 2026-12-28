@@ -317,20 +317,14 @@ fun QuranScreen(
                     )
                 }
                 QuranSubTab.HIFZ -> {
-                    HifzRepetitionTab(
-                        state = state,
-                        reciter = selectedReciter,
-                        onOpenSurah = onOpenSurah,
-                        onPlayRepeat = { num, name, repeat -> onPlaySurah(num, name, repeat) },
-                        onOpenReciters = { showReciterSheet = true },
-                        onToggleMemorized = onToggleMemorized,
+                    HizbRepetitionPanel(
+                        selectedReciterId = state.prefs.voiceDhikrReciterId,
+                        onSelectReciter = { onSelectReciter(it) },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 QuranSubTab.TEST_HIFZ -> {
-                    TestHifzTab(
-                        state = state,
-                        onOpenSurah = onOpenSurah,
+                    HizbTestMemorizationPanel(
                         onAwardPoints = onAwardHifzPoints,
                         modifier = Modifier.weight(1f)
                     )

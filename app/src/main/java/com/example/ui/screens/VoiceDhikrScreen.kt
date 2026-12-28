@@ -560,6 +560,87 @@ fun VoiceDhikrScreen(
             }
 
             item {
+                var pickedSurah by remember { mutableStateOf(2) }
+                var pickedAyah by remember { mutableStateOf(255) }
+                val maxAyah = com.example.data.QuranHizbData.surahAyahCounts.getOrElse(pickedSurah) { 1 }.coerceAtLeast(1)
+                val safeAyah = pickedAyah.coerceIn(1, maxAyah)
+                val ayahFile = com.example.data.QuranHizbData.ayahFileName(pickedSurah, safeAyah)
+                val surahTitle = state.surahList.firstOrNull { it.number == pickedSurah }?.nameAr ?: "سورة رقم $pickedSurah"
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "ذكر مخصّص بصوت القرآن الكريم",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "اختر أي سورة (1–114) وأي آية للاستماع لها بصوت القارئ المختار وحفظها أوفلاين (6,236 آية)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { pickedSurah = if (pickedSurah > 1) pickedSurah - 1 else 114; pickedAyah = 1 },
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("−") }
+                            Text(
+                                text = "$surahTitle ($pickedSurah)",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center
+                            )
+                            OutlinedButton(
+                                onClick = { pickedSurah = if (pickedSurah < 114) pickedSurah + 1 else 1; pickedAyah = 1 },
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("+") }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { pickedAyah = if (safeAyah > 1) safeAyah - 1 else maxAyah },
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("−") }
+                            Text(
+                                text = "الآية $safeAyah من $maxAyah",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center
+                            )
+                            OutlinedButton(
+                                onClick = { pickedAyah = if (safeAyah < maxAyah) safeAyah + 1 else 1 },
+                                shape = RoundedCornerShape(10.dp)
+                            ) { Text("+") }
+                        }
+                        Button(
+                            onClick = { onSpeakNow(ayahFile) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("تشغيل الآية بصوت القارئ")
+                        }
+                    }
+                }
+            }
+
+            item {
                 Text(
                     text = "اختر الأذكار التي تودّ سماعها",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),

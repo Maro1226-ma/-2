@@ -1,11 +1,9 @@
 package com.example.ui.components
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationManager
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -45,11 +43,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +62,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.data.CalculationMethod
+import com.example.data.DEFAULT_SHARE_APP_LINK
 import com.example.data.IslamicContent
+import com.example.data.LocationResolver
 import com.example.data.VoiceDhikrCatalog
 import com.example.ui.NoorUiState
 import com.example.ui.theme.AmiriFontFamily
@@ -84,10 +87,12 @@ fun SettingsBottomSheet(
     onOpenAbout: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     var shareLinkDraft by remember(state.prefs.shareAppLink) { mutableStateOf(state.prefs.shareAppLink) }
     var gpsStatus by remember { mutableStateOf<String?>(null) }
+    var isFetchingGps by remember { mutableStateOf(false) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -121,13 +126,24 @@ fun SettingsBottomSheet(
     }
 
     fun tryFetchLocation() {
-        val loc = getBestLastKnownLocation(context)
-        if (loc != null) {
-            onUseGps(loc.latitude, loc.longitude, "موقعي الحالي")
-            gpsStatus = null
-            onDismiss()
-        } else {
-            gpsStatus = context.getString(R.string.settings_gps_unavailable)
+        if (isFetchingGps) return
+        if (!LocationResolver.isLocationEnabled(context)) {
+            gpsStatus = "خدمة الموقع (GPS) مطفأة على جهازك. يرجى تفعيلها ثم المحاولة مجدداً."
+            runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+            return
+        }
+        isFetchingGps = true
+        gpsStatus = "جاري تحديد موقعك الحالي بدقة..."
+        scope.launch {
+            val res = LocationResolver.resolveCurrentLocation(context)
+            isFetchingGps = false
+            if (res != null) {
+                gpsStatus = null
+                onUseGps(res.latitude, res.longitude, res.displayName)
+                onDismiss()
+            } else {
+                gpsStatus = context.getString(R.string.settings_gps_unavailable)
+            }
         }
     }
 
@@ -378,14 +394,21 @@ fun SettingsBottomSheet(
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.MyLocation,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    if (isFetchingGps) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.MyLocation,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = stringResource(R.string.settings_use_gps),
+                        text = if (isFetchingGps) "جاري تحديد الموقع..." else stringResource(R.string.settings_use_gps),
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -394,7 +417,7 @@ fun SettingsBottomSheet(
                     Text(
                         text = gpsStatus.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = if (isFetchingGps) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                 }
 
@@ -512,7 +535,7 @@ fun SettingsBottomSheet(
                     value = shareLinkDraft,
                     onValueChange = { shareLinkDraft = it },
                     label = { Text("رابط تحميل / مشاركة التطبيق") },
-                    placeholder = { Text("https://play.google.com/store/apps/details?id=...") },
+                    placeholder = { Text(DEFAULT_SHARE_APP_LINK) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -600,22 +623,6 @@ fun SettingsBottomSheet(
             }
         }
     }
+
 }
 
-@SuppressLint("MissingPermission")
-private fun getBestLastKnownLocation(context: Context): Location? {
-    val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-    val providers = listOf(
-        LocationManager.GPS_PROVIDER,
-        LocationManager.NETWORK_PROVIDER,
-        LocationManager.PASSIVE_PROVIDER
-    )
-    var best: Location? = null
-    for (provider in providers) {
-        val loc = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: continue
-        if (best == null || loc.accuracy < best.accuracy) {
-            best = loc
-        }
-    }
-    return best
-}

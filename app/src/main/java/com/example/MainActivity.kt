@@ -130,24 +130,39 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val currentUser by authUserFlow.collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
-            var continueWithoutSignIn by rememberSaveable { mutableStateOf(false) }
+            var forceShowAuth by rememberSaveable { mutableStateOf(false) }
+            val hasCompletedAuth = state.prefs.authChoiceCompleted
 
             NoorTheme(themeMode = state.prefs.themeMode) {
                 val signedInUser = currentUser
-                if (signedInUser == null && !continueWithoutSignIn) {
+                LaunchedEffect(signedInUser?.uid) {
+                    if (signedInUser != null && !hasCompletedAuth) {
+                        viewModel.setAuthChoiceCompleted(true)
+                    }
+                }
+
+                if (!state.prefsLoaded) {
+                    Box(modifier = Modifier.fillMaxSize())
+                } else if ((signedInUser == null && !hasCompletedAuth) || forceShowAuth) {
                     AuthScreen(
-                        onAuthSuccess = { continueWithoutSignIn = false },
-                        onContinueWithoutSignIn = { continueWithoutSignIn = true }
+                        onAuthSuccess = {
+                            forceShowAuth = false
+                            viewModel.setAuthChoiceCompleted(true)
+                        },
+                        onContinueWithoutSignIn = {
+                            forceShowAuth = false
+                            viewModel.setAuthChoiceCompleted(true)
+                        }
                     )
                 } else if (signedInUser != null) {
-                    val appContext = LocalContext.current.applicationContext
+                    val cloudContext = LocalContext.current.applicationContext
                     key(signedInUser.uid) {
                         val cloudSyncViewModel: CloudSyncViewModel = viewModel(
                             key = signedInUser.uid,
                             factory = viewModelFactory {
                                 initializer {
                                     CloudSyncViewModel(
-                                        repository = UserCloudRepository(appContext),
+                                        repository = UserCloudRepository(cloudContext),
                                         currentUserId = signedInUser.uid
                                     )
                                 }
@@ -166,11 +181,12 @@ class MainActivity : ComponentActivity() {
                             cloudSyncState = cloudSyncState,
                             onSyncNow = { cloudSyncViewModel.syncPrefs(state.prefs) },
                             onRequestSignIn = {
-                                continueWithoutSignIn = false
+                                forceShowAuth = true
                                 viewModel.closeSubScreen()
                             },
                             onSignOutComplete = {
-                                continueWithoutSignIn = false
+                                forceShowAuth = true
+                                viewModel.setAuthChoiceCompleted(false)
                                 viewModel.closeSubScreen()
                             }
                         )
@@ -183,11 +199,12 @@ class MainActivity : ComponentActivity() {
                         cloudSyncState = CloudSyncState.Idle,
                         onSyncNow = {},
                         onRequestSignIn = {
-                            continueWithoutSignIn = false
+                            forceShowAuth = true
                             viewModel.closeSubScreen()
                         },
                         onSignOutComplete = {
-                            continueWithoutSignIn = false
+                            forceShowAuth = true
+                            viewModel.setAuthChoiceCompleted(false)
                             viewModel.closeSubScreen()
                         }
                     )
@@ -454,6 +471,7 @@ private fun MainViewport(
                 SubScreen.PARADISE -> ParadiseScreen(
                     state = state,
                     onBuildItem = { id, cost -> viewModel.buildParadiseItem(id, cost) },
+                    onSaveScene = { viewModel.saveParadiseScene(it) },
                     onBack = { viewModel.closeSubScreen() }
                 )
                 SubScreen.QUIZ_GAME -> QuizGameScreen(
@@ -481,6 +499,8 @@ private fun MainViewport(
                 )
                 SubScreen.BUKHARI -> BukhariScreen(
                     state = state,
+                    onSelectBook = { viewModel.selectHadithBook(it) },
+                    onDownloadFullBook = { viewModel.downloadFullHadithBook(it) },
                     onSelectSection = { section, title -> viewModel.loadBukhariSection(section, title) },
                     onBack = { viewModel.closeSubScreen() }
                 )
@@ -575,6 +595,8 @@ private fun TabContent(
                 onTogglePrayer = { viewModel.togglePrayerCompleted(it) },
                 onNavigateTab = { viewModel.selectTab(it) },
                 onOpenSubScreen = { viewModel.openSubScreen(it) },
+                onUseGps = { lat, lon, label -> viewModel.setGpsLocation(lat, lon, label) },
+                onDismissLocationPrompt = { viewModel.dismissLocationPrompt() },
                 onOpenAdhkarCategory = { category ->
                     viewModel.selectDhikrCategory(category)
                     viewModel.selectTab(NoorTab.ADHKAR)

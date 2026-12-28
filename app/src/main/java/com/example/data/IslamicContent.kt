@@ -2,33 +2,47 @@ package com.example.data
 
 object IslamicContent {
 
-    val cities: List<CityInfo> = listOf(
-        CityInfo("makkah", "مكة المكرمة", "السعودية", 21.4225, 39.8262, "Asia/Riyadh"),
-        CityInfo("madinah", "المدينة المنورة", "السعودية", 24.4672, 39.6111, "Asia/Riyadh"),
-        CityInfo("riyadh", "الرياض", "السعودية", 24.7136, 46.6753, "Asia/Riyadh"),
-        CityInfo("jeddah", "جدة", "السعودية", 21.4858, 39.1925, "Asia/Riyadh"),
-        CityInfo("cairo", "القاهرة", "مصر", 30.0444, 31.2357, "Africa/Cairo"),
-        CityInfo("alexandria", "الإسكندرية", "مصر", 31.2001, 29.9187, "Africa/Cairo"),
-        CityInfo("dubai", "دبي", "الإمارات", 25.2048, 55.2708, "Asia/Dubai"),
-        CityInfo("abudhabi", "أبوظبي", "الإمارات", 24.4539, 54.3773, "Asia/Dubai"),
-        CityInfo("doha", "الدوحة", "قطر", 25.2854, 51.5310, "Asia/Qatar"),
-        CityInfo("kuwait", "مدينة الكويت", "الكويت", 29.3759, 47.9774, "Asia/Kuwait"),
-        CityInfo("muscat", "مسقط", "عُمان", 23.5880, 58.3829, "Asia/Muscat"),
-        CityInfo("manama", "المنامة", "البحرين", 26.2285, 50.5860, "Asia/Bahrain"),
-        CityInfo("amman", "عمّان", "الأردن", 31.9454, 35.9284, "Asia/Amman"),
-        CityInfo("jerusalem", "القدس الشريف", "فلسطين", 31.7683, 35.2137, "Asia/Jerusalem"),
-        CityInfo("damascus", "دمشق", "سوريا", 33.5138, 36.2765, "Asia/Damascus"),
-        CityInfo("beirut", "بيروت", "لبنان", 33.8938, 35.5018, "Asia/Beirut"),
-        CityInfo("baghdad", "بغداد", "العراق", 33.3152, 44.3661, "Asia/Baghdad"),
-        CityInfo("casablanca", "الدار البيضاء", "المغرب", 33.5731, -7.5898, "Africa/Casablanca"),
-        CityInfo("rabat", "الرباط", "المغرب", 34.0209, -6.8416, "Africa/Casablanca"),
-        CityInfo("algiers", "الجزائر", "الجزائر", 36.7538, 3.0588, "Africa/Algiers"),
-        CityInfo("tunis", "تونس", "تونس", 36.8065, 10.1815, "Africa/Tunis"),
-        CityInfo("tripoli", "طرابلس", "ليبيا", 32.8872, 13.1913, "Africa/Tripoli"),
-        CityInfo("khartoum", "الخرطوم", "السودان", 15.5007, 32.5599, "Africa/Khartoum"),
-        CityInfo("istanbul", "إسطنبول", "تركيا", 41.0082, 28.9784, "Europe/Istanbul"),
-        CityInfo("london", "لندن", "المملكة المتحدة", 51.5072, -0.1276, "Europe/London")
-    )
+    val cities: List<CityInfo> = buildList {
+        addAll(MoroccanCitiesData.all)
+        add(CityInfo("makkah", "مكة المكرمة", "السعودية", 21.4225, 39.8262, "Asia/Riyadh"))
+        add(CityInfo("madinah", "المدينة المنورة", "السعودية", 24.4672, 39.6111, "Asia/Riyadh"))
+        add(CityInfo("riyadh", "الرياض", "السعودية", 24.7136, 46.6753, "Asia/Riyadh"))
+        add(CityInfo("jeddah", "جدة", "السعودية", 21.4858, 39.1925, "Asia/Riyadh"))
+        add(CityInfo("dammam", "الدمام", "السعودية", 26.4207, 50.0888, "Asia/Riyadh"))
+        add(CityInfo("cairo", "القاهرة", "مصر", 30.0444, 31.2357, "Africa/Cairo"))
+        add(CityInfo("alexandria", "الإسكندرية", "مصر", 31.2001, 29.9187, "Africa/Cairo"))
+        add(CityInfo("aswan", "أسوان", "مصر", 24.0889, 32.8998, "Africa/Cairo"))
+        add(CityInfo("dubai", "دبي", "الإمارات", 25.2048, 55.2708, "Asia/Dubai"))
+        add(CityInfo("abudhabi", "أبوظبي", "الإمارات", 24.4539, 54.3773, "Asia/Dubai"))
+        add(CityInfo("sharjah", "الشارقة", "الإمارات", 25.3463, 55.4209, "Asia/Dubai"))
+        add(CityInfo("doha", "الدوحة", "قطر", 25.2854, 51.5310, "Asia/Qatar"))
+        add(CityInfo("kuwait", "مدينة الكويت", "الكويت", 29.3759, 47.9774, "Asia/Kuwait"))
+        add(CityInfo("muscat", "مسقط", "عُمان", 23.5880, 58.3829, "Asia/Muscat"))
+        add(CityInfo("manama", "المنامة", "البحرين", 26.2285, 50.5860, "Asia/Bahrain"))
+        add(CityInfo("amman", "عمّان", "الأردن", 31.9454, 35.9284, "Asia/Amman"))
+        add(CityInfo("jerusalem", "القدس الشريف", "فلسطين", 31.7683, 35.2137, "Asia/Jerusalem"))
+        add(CityInfo("gaza", "غزة", "فلسطين", 31.5017, 34.4668, "Asia/Gaza"))
+        add(CityInfo("damascus", "دمشق", "سوريا", 33.5138, 36.2765, "Asia/Damascus"))
+        add(CityInfo("beirut", "بيروت", "لبنان", 33.8938, 35.5018, "Asia/Beirut"))
+        add(CityInfo("baghdad", "بغداد", "العراق", 33.3152, 44.3661, "Asia/Baghdad"))
+        add(CityInfo("sanaa", "صنعاء", "اليمن", 15.3694, 44.1910, "Asia/Aden"))
+        add(CityInfo("algiers", "الجزائر", "الجزائر", 36.7538, 3.0588, "Africa/Algiers"))
+        add(CityInfo("oran", "وهران", "الجزائر", 35.6971, -0.6308, "Africa/Algiers"))
+        add(CityInfo("tunis", "تونس", "تونس", 36.8065, 10.1815, "Africa/Tunis"))
+        add(CityInfo("tripoli", "طرابلس", "ليبيا", 32.8872, 13.1913, "Africa/Tripoli"))
+        add(CityInfo("nouakchott", "نواكشوط", "موريتانيا", 18.0735, -15.9582, "Africa/Nouakchott"))
+        add(CityInfo("khartoum", "الخرطوم", "السودان", 15.5007, 32.5599, "Africa/Khartoum"))
+        add(CityInfo("istanbul", "إسطنبول", "تركيا", 41.0082, 28.9784, "Europe/Istanbul"))
+        add(CityInfo("jakarta", "جاكرتا", "إندونيسيا", -6.2088, 106.8456, "Asia/Jakarta"))
+        add(CityInfo("kualalumpur", "كوالالمبور", "ماليزيا", 3.1390, 101.6869, "Asia/Kuala_Lumpur"))
+        add(CityInfo("paris", "باريس", "فرنسا", 48.8566, 2.3522, "Europe/Paris"))
+        add(CityInfo("madrid", "مدريد", "إسبانيا", 40.4168, -3.7038, "Europe/Madrid"))
+        add(CityInfo("brussels", "بروكسل", "بلجيكا", 50.8503, 4.3517, "Europe/Brussels"))
+        add(CityInfo("berlin", "برلين", "ألمانيا", 52.5200, 13.4050, "Europe/Berlin"))
+        add(CityInfo("london", "لندن", "المملكة المتحدة", 51.5072, -0.1276, "Europe/London"))
+        add(CityInfo("montreal", "مونتريال", "كندا", 45.5017, -73.5673, "America/Toronto"))
+        add(CityInfo("newyork", "نيويورك", "الولايات المتحدة", 40.7128, -74.0060, "America/New_York"))
+    }
 
     val defaultTasbihPhrases: List<TasbihPhrase> = listOf(
         TasbihPhrase("subhanallah", "سُبْحَانَ اللَّهِ"),

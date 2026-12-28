@@ -84,6 +84,25 @@ import com.example.ui.components.shareArabicText
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalNoorColors
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import com.example.data.LocationResolver
+import kotlinx.coroutines.launch
+
 @Composable
 fun HomeScreen(
     state: NoorUiState,
@@ -93,6 +112,8 @@ fun HomeScreen(
     onOpenSubScreen: (SubScreen) -> Unit,
     onOpenAdhkarCategory: (DhikrCategory) -> Unit,
     onOpenAccount: () -> Unit = {},
+    onUseGps: (Double, Double, String) -> Unit = { _, _, _ -> },
+    onDismissLocationPrompt: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -184,6 +205,126 @@ fun HomeScreen(
                                 contentDescription = stringResource(R.string.settings_action),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+                }
+            }
+
+            // Essential Location Activation Prompt (until GPS is enabled or dismissed)
+            if (!state.prefs.useCustomGps && !state.prefs.locationPromptDismissed) {
+                item {
+                    val scope = rememberCoroutineScope()
+                    var locating by remember { mutableStateOf(false) }
+                    var locError by remember { mutableStateOf<String?>(null) }
+
+                    fun startLocate() {
+                        if (locating) return
+                        if (!LocationResolver.isLocationEnabled(context)) {
+                            locError = "يرجى تفعيل GPS في الجهاز أولاً"
+                            runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+                            return
+                        }
+                        locating = true
+                        locError = null
+                        scope.launch {
+                            val res = LocationResolver.resolveCurrentLocation(context)
+                            locating = false
+                            if (res != null) {
+                                onUseGps(res.latitude, res.longitude, res.displayName)
+                            } else {
+                                locError = "تعذّر الحصول على إشارة GPS حالياً — جرّب بالخارج أو اختر مدينتك يدوياً"
+                            }
+                        }
+                    }
+
+                    val locPermLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.RequestMultiplePermissions()
+                    ) { grants ->
+                        val ok = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+                        if (ok) startLocate() else locError = "تم رفض إذن الموقع، يمكنك اختيار مدينتك يدوياً"
+                    }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth().testTag("home_location_prompt_card"),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "تحديد موقعك ضروري لمواقيت الأذان والقبلة",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            text = "يتم حساب الصلوات الخمس واتجاه القبلة محلياً بدقة",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                TextButton(onClick = onDismissLocationPrompt) {
+                                    Text("لاحقاً")
+                                }
+                            }
+                            if (locError != null) {
+                                Text(
+                                    text = locError.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                        if (fine || coarse) startLocate()
+                                        else locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                    },
+                                    modifier = Modifier.weight(1f).testTag("home_enable_gps_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    if (locating) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        Text("تفعيل الموقع الحالي")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenSettings,
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("اختيار مدينة")
+                                }
+                            }
                         }
                     }
                 }

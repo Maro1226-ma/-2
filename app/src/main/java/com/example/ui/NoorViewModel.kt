@@ -90,6 +90,7 @@ enum class SubScreen {
 
 data class NoorUiState(
     val prefs: AppPreferences = AppPreferences(),
+    val prefsLoaded: Boolean = false,
     val activeTab: NoorTab = NoorTab.HOME,
     val activeSubScreen: SubScreen = SubScreen.NONE,
     val selectedCity: CityInfo = IslamicContent.cities.first(),
@@ -125,11 +126,15 @@ data class NoorUiState(
     val selectedSurahTafsir: List<AyahItem> = emptyList(),
     val isLoadingTafsir: Boolean = false,
     val audioState: AudioPlayerState = AudioPlayerState(),
-    // Bukhari state
+    // Bukhari & Muslim state
+    val selectedHadithBook: String = "bukhari",
     val selectedBukhariSection: Int = 0,
     val bukhariHadiths: List<BukhariHadith> = EncyclopediaContent.starterBukhariHadiths,
     val isLoadingBukhari: Boolean = false,
     val bukhariError: String? = null,
+    val isBukhariFullCached: Boolean = false,
+    val isMuslimFullCached: Boolean = false,
+    val isDownloadingFullBook: Boolean = false,
     val reciters: List<ReciterInfo> = RecitersData.reciters,
     val isLoadingReciters: Boolean = false,
     val recitersError: String? = null,
@@ -157,6 +162,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
     private var lastShadeSignature: String? = null
     private var lastPrefetchedMuezzinUrl: String? = null
     private var lastPrefetchedVoiceReciterId: String? = null
+    private var lastAdhanScheduleSig: String? = null
 
     private val _uiState = MutableStateFlow(NoorUiState())
     val uiState: StateFlow<NoorUiState> = _uiState.asStateFlow()
@@ -171,6 +177,16 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             val duas = AssetsLoader.loadAllDuas(application.applicationContext)
             val questions = AssetsLoader.loadAllQuestions(application.applicationContext)
             _uiState.update { it.copy(allDuas = duas, allQuestions = questions) }
+        }
+
+        viewModelScope.launch {
+            repository.markAdhanAutoEnabledOnce()
+            _uiState.update {
+                it.copy(
+                    isBukhariFullCached = apiRepository.isFullHadithBookCached("bukhari"),
+                    isMuslimFullCached = apiRepository.isFullHadithBookCached("muslim")
+                )
+            }
         }
 
         viewModelScope.launch {
@@ -238,6 +254,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
             }
             current.copy(
                 prefs = prefs,
+                prefsLoaded = true,
                 selectedCity = city,
                 activeLat = lat,
                 activeLon = lon,
@@ -269,6 +286,11 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         if (prefs.voiceDhikrReciterId != lastPrefetchedVoiceReciterId && prefs.voiceDhikrLanguage == "ar") {
             lastPrefetchedVoiceReciterId = prefs.voiceDhikrReciterId
             VoiceDhikrAudioCache.prefetchForReciter(appCtx, prefs.voiceDhikrReciterId)
+        }
+        val adhanSig = "${prefs.enabledAdhanPrayers.sorted().joinToString(",")}|${prefs.preAdhanAlertEnabled}|${prefs.preAdhanMinutesBefore}|${currentMuezzin.url}|$lat|$lon|$tzId|${prefs.calculationMethod.name}"
+        if (adhanSig != lastAdhanScheduleSig) {
+            lastAdhanScheduleSig = adhanSig
+            runCatching { bgPrefs.rescheduleAllFromPrefs(appCtx) }
         }
         val shadeSig = "${prefs.prayerShadeNotificationEnabled}|$lat|$lon|$tzId|${prefs.calculationMethod.name}|$locName"
         if (shadeSig != lastShadeSignature) {
@@ -314,6 +336,21 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setSettingsSheetVisible(visible: Boolean) {
         _uiState.update { it.copy(showSettingsSheet = visible) }
+    }
+
+    fun setAuthChoiceCompleted(completed: Boolean) {
+        _uiState.update { it.copy(prefs = it.prefs.copy(authChoiceCompleted = completed)) }
+        viewModelScope.launch { repository.setAuthChoiceCompleted(completed) }
+    }
+
+    fun dismissLocationPrompt() {
+        _uiState.update { it.copy(prefs = it.prefs.copy(locationPromptDismissed = true)) }
+        viewModelScope.launch { repository.setLocationPromptDismissed(true) }
+    }
+
+    fun saveParadiseScene(sceneJson: String) {
+        _uiState.update { it.copy(prefs = it.prefs.copy(paradiseSceneJson = sceneJson)) }
+        viewModelScope.launch { repository.setParadiseSceneJson(sceneJson) }
     }
 
     fun selectCity(cityId: String) {
@@ -518,11 +555,100 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.toggleMemorizedSurah(surahNumber) }
     }
 
-    // Bukhari
-    fun loadBukhariSection(sectionNumber: Int, bookTitle: String) {
-        if (sectionNumber == 0) {
+    // Bukhari & Muslim (full offline books + sections)
+    fun selectHadithBook(bookId: String) {
+        val normalized = if (bookId == "muslim") "muslim" else "bukhari"
+        val isCached = apiRepository.isFullHadithBookCached(normalized)
+        _uiState.update {
+            it.copy(
+                selectedHadithBook = normalized,
+                selectedBukhariSection = if (isCached) -1 else 0,
+                bukhariError = null,
+                isBukhariFullCached = apiRepository.isFullHadithBookCached("bukhari"),
+                isMuslimFullCached = apiRepository.isFullHadithBookCached("muslim")
+            )
+        }
+        if (isCached) {
+            loadFullHadithBookFromCache(normalized)
+        } else if (normalized == "bukhari") {
+            _uiState.update { it.copy(bukhariHadiths = EncyclopediaContent.starterBukhariHadiths) }
+        } else {
+            loadHadithSection("muslim", 1, "كتاب الإيمان — صحيح مسلم")
+        }
+    }
+
+    private fun loadFullHadithBookFromCache(bookId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingBukhari = true, bukhariError = null) }
+            apiRepository.loadCachedFullHadithBook(bookId)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            selectedBukhariSection = -1,
+                            bukhariHadiths = list,
+                            isLoadingBukhari = false
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingBukhari = false,
+                            bukhariError = "تعذّر قراءة الكتاب المحفوظ، أعد تحميله من الإنترنت."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun downloadFullHadithBook(bookId: String) {
+        val normalized = if (bookId == "muslim") "muslim" else "bukhari"
+        val label = if (normalized == "muslim") "صحيح مسلم" else "صحيح البخاري"
+        viewModelScope.launch {
             _uiState.update {
                 it.copy(
+                    isDownloadingFullBook = true,
+                    isLoadingBukhari = true,
+                    bukhariError = null,
+                    statusMessage = "جاري تحميل $label كاملاً للقراءة بدون إنترنت..."
+                )
+            }
+            apiRepository.downloadFullHadithBook(normalized)
+                .onSuccess { list ->
+                    _uiState.update {
+                        it.copy(
+                            selectedHadithBook = normalized,
+                            selectedBukhariSection = -1,
+                            bukhariHadiths = list,
+                            isDownloadingFullBook = false,
+                            isLoadingBukhari = false,
+                            isBukhariFullCached = apiRepository.isFullHadithBookCached("bukhari"),
+                            isMuslimFullCached = apiRepository.isFullHadithBookCached("muslim"),
+                            statusMessage = "تم حفظ $label كاملاً (${list.size} حديثاً) ويعمل الآن بدون إنترنت!"
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingFullBook = false,
+                            isLoadingBukhari = false,
+                            bukhariError = "تعذّر تحميل $label كاملاً، تأكد من اتصال الإنترنت ثم أعد المحاولة."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadHadithSection(bookId: String, sectionNumber: Int, bookTitle: String) {
+        if (sectionNumber == -1) {
+            loadFullHadithBookFromCache(bookId)
+            return
+        }
+        if (sectionNumber == 0 && bookId == "bukhari") {
+            _uiState.update {
+                it.copy(
+                    selectedHadithBook = "bukhari",
                     selectedBukhariSection = 0,
                     bukhariHadiths = EncyclopediaContent.starterBukhariHadiths,
                     bukhariError = null
@@ -532,9 +658,14 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _uiState.update {
-                it.copy(selectedBukhariSection = sectionNumber, isLoadingBukhari = true, bukhariError = null)
+                it.copy(
+                    selectedHadithBook = bookId,
+                    selectedBukhariSection = sectionNumber,
+                    isLoadingBukhari = true,
+                    bukhariError = null
+                )
             }
-            apiRepository.getBukhariSection(sectionNumber, bookTitle)
+            apiRepository.getHadithSection(bookId, sectionNumber, bookTitle)
                 .onSuccess { list ->
                     _uiState.update {
                         it.copy(
@@ -552,6 +683,10 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
+    }
+
+    fun loadBukhariSection(sectionNumber: Int, bookTitle: String) {
+        loadHadithSection(_uiState.value.selectedHadithBook, sectionNumber, bookTitle)
     }
 
     // Paradise & Hasanaat

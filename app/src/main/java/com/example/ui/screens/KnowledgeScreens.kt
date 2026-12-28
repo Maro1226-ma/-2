@@ -117,12 +117,38 @@ fun SeerahScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun TajweedScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val noorColors = LocalNoorColors.current
+    var activeTab by remember { mutableStateOf(0) } // 0=الأحكام, 1=الحروف الـ28, 2=الكتب المجانية
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenTopBar(
-            title = "تعليم التجويد",
-            subtitle = "أحكام التلاوة الميسّرة بالأمثلة القرآنية",
+            title = "تعليم التجويد الكامل",
+            subtitle = "الأحكام • مخارج الحروف الـ28 • الكتب المجانية",
             onBack = onBack
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .align(Alignment.CenterHorizontally)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = activeTab == 0,
+                onClick = { activeTab = 0 },
+                label = { Text("أحكام التجويد") }
+            )
+            FilterChip(
+                selected = activeTab == 1,
+                onClick = { activeTab = 1 },
+                label = { Text("الحروف الـ28 ومخارجها") }
+            )
+            FilterChip(
+                selected = activeTab == 2,
+                onClick = { activeTab = 2 },
+                label = { Text("كتب التجويد المجانية") }
+            )
+        }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -132,59 +158,139 @@ fun TajweedScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(EncyclopediaContent.tajweedLessons, key = { it.id }) { lesson ->
-                var expanded by remember { mutableStateOf(true) }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .clickable { expanded = !expanded }
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            when (activeTab) {
+                0 -> items(EncyclopediaContent.tajweedLessons, key = { it.id }) { lesson ->
+                    var expanded by remember { mutableStateOf(true) }
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .clickable { expanded = !expanded }
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(lesson.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
-                                Text(lesson.subtitle, style = MaterialTheme.typography.labelSmall, color = noorColors.gold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(lesson.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                                    Text(lesson.subtitle, style = MaterialTheme.typography.labelSmall, color = noorColors.gold)
+                                }
+                                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
                             }
-                            Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
-                        }
 
-                        AnimatedVisibility(visible = expanded) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(lesson.ruleSummary, style = MaterialTheme.typography.bodyMedium)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    lesson.letters.forEach { ch ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center
+                            AnimatedVisibility(visible = expanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(lesson.ruleSummary, style = MaterialTheme.typography.bodyMedium)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        lesson.letters.forEach { ch ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(ch, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            }
+                                        }
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    lesson.examples.forEach { (ayah, note) ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(ch, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFamily = AmiriFontFamily), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                            Text(ayah, style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily, fontSize = 20.sp), color = MaterialTheme.colorScheme.onSurface)
+                                            Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                lesson.examples.forEach { (ayah, note) ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(ayah, style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily, fontSize = 20.sp), color = MaterialTheme.colorScheme.onSurface)
-                                        Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                1 -> items(com.example.data.TajweedBooksAndLetters.all28Letters, key = { it.letter }) { ch ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = ch.letter,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(ch.nameAr, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                    Surface(shape = RoundedCornerShape(50), color = noorColors.goldContainer) {
+                                        Text(
+                                            text = ch.makhrajArea,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = noorColors.onGoldContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
                                     }
                                 }
+                                Text(ch.makhrajDetail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                                Text("الصفات: ${ch.sifaat}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text("مثال قرآني: ${ch.example}", style = MaterialTheme.typography.titleSmall.copy(fontFamily = AmiriFontFamily, fontSize = 18.sp), color = noorColors.gold)
+                            }
+                        }
+                    }
+                }
+                else -> items(com.example.data.TajweedBooksAndLetters.freeTajweedBooks, key = { it.id }) { book ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(shape = RoundedCornerShape(50), color = noorColors.goldContainer) {
+                                Text(
+                                    text = book.level,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = noorColors.onGoldContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Text(
+                                text = book.title,
+                                style = MaterialTheme.typography.titleLarge.copy(fontFamily = AmiriFontFamily, fontSize = 22.sp),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text("المؤلف: ${book.author}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(book.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("أبرز أبواب الكتاب:", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                            book.keyChapters.forEach { chapter ->
+                                Text("• $chapter", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

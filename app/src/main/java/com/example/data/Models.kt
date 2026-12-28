@@ -130,7 +130,7 @@ data class AppPreferences(
     val muhasabahNote: String = "",
     val enabledReminderIds: Set<String> = emptySet(),
     val selectedMuezzinId: String = "ic_1",
-    val enabledAdhanPrayers: Set<String> = emptySet(),
+    val enabledAdhanPrayers: Set<String> = setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA"),
     val voiceDhikrEnabled: Boolean = false,
     val voiceDhikrIntervalMinutes: Int = 10,
     val voiceDhikrRandomMode: Boolean = true,
@@ -140,15 +140,19 @@ data class AppPreferences(
     val voiceDhikrTotalPlayed: Int = 0,
     val voiceDhikrLanguage: String = "ar",
     val voiceDhikrReciterId: String = "alafasy",
-    val preAdhanAlertEnabled: Boolean = false,
+    val preAdhanAlertEnabled: Boolean = true,
     val preAdhanMinutesBefore: Int = 10,
     val shareAppLink: String = DEFAULT_SHARE_APP_LINK,
-    val prayerShadeNotificationEnabled: Boolean = true
+    val prayerShadeNotificationEnabled: Boolean = true,
+    val authChoiceCompleted: Boolean = false,
+    val locationPromptDismissed: Boolean = false,
+    val paradiseSceneJson: String = ""
 ) {
     val totalParadiseItems: Int
         get() = paradiseTrees + paradisePalms + paradiseHouses + paradiseRivers + paradisePalaces
 }
 
-const val DEFAULT_SHARE_APP_LINK =
+const val DEFAULT_SHARE_APP_LINK = "https://maro1226-ma.github.io/-2/"
+const val LEGACY_SHARE_APP_LINK =
     "https://play.google.com/store/apps/details?id=com.aistudio.noorislamic.pmmdus"
 

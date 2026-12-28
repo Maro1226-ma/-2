@@ -191,22 +191,36 @@ fun BukhariScreen(
     state: NoorUiState,
     onSelectSection: (Int, String) -> Unit,
     onBack: () -> Unit,
+    onSelectBook: (String) -> Unit = {},
+    onDownloadFullBook: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val noorColors = LocalNoorColors.current
     var search by remember { mutableStateOf("") }
+    var visibleCount by remember(state.selectedHadithBook, state.selectedBukhariSection, search) {
+        mutableStateOf(50)
+    }
+
+    val isMuslim = state.selectedHadithBook == "muslim"
+    val bookLabel = if (isMuslim) "صحيح مسلم" else "صحيح البخاري"
+    val isFullCached = if (isMuslim) state.isMuslimFullCached else state.isBukhariFullCached
 
     val filtered = remember(state.bukhariHadiths, search) {
         val q = search.trim()
         if (q.isEmpty()) state.bukhariHadiths
-        else state.bukhariHadiths.filter { it.arabicText.contains(q) || it.number.toString() == q }
+        else state.bukhariHadiths.filter {
+            it.arabicText.contains(q) || it.bookName.contains(q) || it.number.toString() == q
+        }
+    }
+    val pageItems = remember(filtered, visibleCount) {
+        filtered.take(visibleCount)
     }
 
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenTopBar(
-            title = "موسوعة صحيح البخاري",
-            subtitle = "أصحّ كتاب بعد كتاب الله تعالى",
+            title = "صحيح البخاري ومسلم",
+            subtitle = "$bookLabel • ${state.bukhariHadiths.size} حديثاً معروضاً",
             onBack = onBack
         )
 
@@ -219,11 +233,97 @@ fun BukhariScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Book switcher: Sahih al-Bukhari vs Sahih Muslim
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !isMuslim,
+                        onClick = { onSelectBook("bukhari") },
+                        label = {
+                            Text(if (state.isBukhariFullCached) "صحيح البخاري (كامل ✓)" else "صحيح البخاري")
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = isMuslim,
+                        onClick = { onSelectBook("muslim") },
+                        label = {
+                            Text(if (state.isMuslimFullCached) "صحيح مسلم (كامل ✓)" else "صحيح مسلم")
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // Full offline download banner
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isFullCached) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            noorColors.goldContainer.copy(alpha = 0.55f)
+                        }
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isFullCached) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        else noorColors.gold.copy(alpha = 0.45f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isFullCached) "$bookLabel محفوظ كاملاً بدون إنترنت" else "تحميل $bookLabel كاملاً (مجاناً)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isFullCached) "تصفح وابحث في جميع الأحاديث في أي وقت أوفلاين"
+                                else "يحفظ الكتاب كاملاً بآلاف الأحاديث على جهازك مرة واحدة",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.size(8.dp))
+                        androidx.compose.material3.Button(
+                            onClick = {
+                                if (isFullCached) onSelectSection(-1, bookLabel)
+                                else onDownloadFullBook(state.selectedHadithBook)
+                            },
+                            enabled = !state.isDownloadingFullBook,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            if (state.isDownloadingFullBook) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Text(if (isFullCached) "فتح الكامل" else "تحميل")
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("ابحث في الأحاديث أو برقم الحديث…") },
+                    placeholder = { Text("ابحث في نص الحديث أو الكتاب أو الرقم…") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -231,32 +331,84 @@ fun BukhariScreen(
                 )
             }
 
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = state.selectedBukhariSection == 0,
-                        onClick = { onSelectSection(0, "مختارات البخاري") },
-                        label = { Text("مختارات (أوفلاين)") }
-                    )
-                    EncyclopediaContent.bukhariBooks.forEach { book ->
+            if (!isMuslim) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isFullCached) {
+                            FilterChip(
+                                selected = state.selectedBukhariSection == -1,
+                                onClick = { onSelectSection(-1, "صحيح البخاري") },
+                                label = { Text("الكتاب الكامل") }
+                            )
+                        }
                         FilterChip(
-                            selected = state.selectedBukhariSection == book.sectionNumber,
-                            onClick = { onSelectSection(book.sectionNumber, book.titleAr) },
-                            label = { Text(book.titleAr) }
+                            selected = state.selectedBukhariSection == 0,
+                            onClick = { onSelectSection(0, "مختارات البخاري") },
+                            label = { Text("مختارات (أوفلاين)") }
                         )
+                        EncyclopediaContent.bukhariBooks.forEach { book ->
+                            FilterChip(
+                                selected = state.selectedBukhariSection == book.sectionNumber,
+                                onClick = { onSelectSection(book.sectionNumber, book.titleAr) },
+                                label = { Text(book.titleAr) }
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isFullCached) {
+                            FilterChip(
+                                selected = state.selectedBukhariSection == -1,
+                                onClick = { onSelectSection(-1, "صحيح مسلم") },
+                                label = { Text("الكتاب الكامل") }
+                            )
+                        }
+                        val muslimSections = listOf(
+                            1 to "كتاب الإيمان",
+                            2 to "كتاب الطهارة",
+                            4 to "كتاب الصلاة",
+                            12 to "كتاب الزكاة",
+                            13 to "كتاب الصيام",
+                            15 to "كتاب الحج",
+                            45 to "كتاب البر والصلة",
+                            48 to "كتاب الذكر والدعاء"
+                        )
+                        muslimSections.forEach { (num, title) ->
+                            FilterChip(
+                                selected = state.selectedBukhariSection == num,
+                                onClick = { onSelectSection(num, title) },
+                                label = { Text(title) }
+                            )
+                        }
                     }
                 }
             }
 
             if (state.isLoadingBukhari) {
                 item {
-                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         CircularProgressIndicator()
+                        Text(
+                            text = if (state.isDownloadingFullBook) "جاري تنزيل الكتاب كاملاً، قد يستغرق لحظات..." else "جاري التحميل...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             } else {
@@ -265,7 +417,14 @@ fun BukhariScreen(
                         Text(state.bukhariError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
-                items(filtered, key = { "${it.number}_${it.arabicText.hashCode()}" }) { h ->
+                item {
+                    Text(
+                        text = "النتائج: ${filtered.size} حديثاً (يُعرض ${pageItems.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                items(pageItems, key = { "${state.selectedHadithBook}_${it.number}_${it.arabicText.hashCode()}" }) { h ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -288,7 +447,7 @@ fun BukhariScreen(
                                 }
                                 IconButton(
                                     onClick = {
-                                        shareArabicText(context, "${h.arabicText}\n(صحيح البخاري - ${h.number})", "حديث شريف")
+                                        shareArabicText(context, "${h.arabicText}\n($bookLabel - ${h.number})", "حديث شريف")
                                     }
                                 ) {
                                     Icon(Icons.Outlined.Share, contentDescription = "مشاركة", modifier = Modifier.size(18.dp))
@@ -303,6 +462,17 @@ fun BukhariScreen(
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+                }
+                if (visibleCount < filtered.size) {
+                    item {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { visibleCount += 50 },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("عرض المزيد (${filtered.size - visibleCount} حديثاً متبقياً)")
                         }
                     }
                 }

@@ -581,14 +581,17 @@ class VoiceDhikrSpeaker(context: Context) {
         }
 
         // For Arabic, ALWAYS play the authentic MALE Quran reciter's MP3 from EveryAyah.com
-        // (permanently cached offline on device) whenever this phrase matches a preset verse!
+        // (permanently cached offline on device) whenever this phrase matches a preset verse
+        // or a direct 6-digit ayah MP3 filename (e.g. "002255.mp3")!
         val matchedPhrase = VoiceDhikrCatalog.findPhraseByText(text)
-        if (languageCode == "ar" && matchedPhrase != null && matchedPhrase.ayahFile.isNotBlank()) {
-            val ayahFile = matchedPhrase.ayahFile
+        val directAyahFile = if (text.trim().matches(Regex("^\\d{6}\\.mp3$"))) text.trim() else null
+        val targetAyahFile = directAyahFile ?: matchedPhrase?.ayahFile.orEmpty()
+        if (languageCode == "ar" && targetAyahFile.isNotBlank()) {
+            val ayahFile = targetAyahFile
             val cached = VoiceDhikrAudioCache.getCachedFileOrNull(appContext, currentReciterId, ayahFile)
             if (cached != null) {
                 playMp3File(token, cached, rate) {
-                    speakViaStrictTts(token, text, rate, "ar", mediaVol)
+                    if (directAyahFile == null) speakViaStrictTts(token, text, rate, "ar", mediaVol)
                 }
                 return
             }
@@ -599,7 +602,9 @@ class VoiceDhikrSpeaker(context: Context) {
                 if (token != activePlayToken) return@Thread
                 if (downloaded != null) {
                     playMp3File(token, downloaded, rate) {
-                        mainHandler.post { speakViaStrictTts(token, text, rate, "ar", mediaVol) }
+                        if (directAyahFile == null) {
+                            mainHandler.post { speakViaStrictTts(token, text, rate, "ar", mediaVol) }
+                        }
                     }
                 } else {
                     mainHandler.post {

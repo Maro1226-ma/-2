@@ -123,7 +123,7 @@ fun ExploreScreen(
         HubFeature(
             screen = SubScreen.ADHAN,
             title = "الأذان والمؤذنون",
-            subtitle = "100+ مؤذن وتنبيه يعمل والشاشة مطفأة",
+            subtitle = "مؤذنون بدون تكرار • تلقائي والشاشة مطفأة",
             icon = Icons.Rounded.VolumeUp,
             accent = gold,
             testTag = "hub_adhan"

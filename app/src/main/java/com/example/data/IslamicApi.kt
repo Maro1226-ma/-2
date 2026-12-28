@@ -136,73 +136,151 @@ class IslamicApiRepository(private val context: Context) {
         }
     }
 
+    suspend fun getHadithSection(
+        bookId: String,
+        sectionNumber: Int,
+        bookTitle: String
+    ): Result<List<BukhariHadith>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val edition = if (bookId == "muslim") "ara-muslim" else "ara-bukhari"
+            val cacheFile = File(cacheDir, "${bookId}_sec_$sectionNumber.json")
+            val body = if (cacheFile.exists() && cacheFile.length() > 100) {
+                cacheFile.readText()
+            } else {
+                val downloaded = fetchString(
+                    "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/$edition/sections/$sectionNumber.json"
+                )
+                cacheFile.writeText(downloaded)
+                downloaded
+            }
+            parseHadithsJson(body, bookTitle)
+        }
+    }
+
     suspend fun getBukhariSection(sectionNumber: Int, bookTitle: String): Result<List<BukhariHadith>> =
+        getHadithSection("bukhari", sectionNumber, bookTitle)
+
+    fun isFullHadithBookCached(bookId: String): Boolean {
+        val edition = if (bookId == "muslim") "ara-muslim" else "ara-bukhari"
+        val file = File(cacheDir, "full_$edition.json")
+        return file.exists() && file.length() > 50_000L
+    }
+
+    suspend fun loadCachedFullHadithBook(bookId: String): Result<List<BukhariHadith>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val cacheFile = File(cacheDir, "bukhari_sec_$sectionNumber.json")
-                val body = if (cacheFile.exists() && cacheFile.length() > 100) {
-                    cacheFile.readText()
-                } else {
-                    val downloaded = fetchString(
-                        "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/ara-bukhari/sections/$sectionNumber.json"
-                    )
-                    cacheFile.writeText(downloaded)
-                    downloaded
+                val edition = if (bookId == "muslim") "ara-muslim" else "ara-bukhari"
+                val file = File(cacheDir, "full_$edition.json")
+                if (!file.exists() || file.length() < 50_000L) {
+                    throw IllegalStateException("الكتاب الكامل غير محمّل بعد")
                 }
-                val hadithsJson = JSONObject(body).getJSONArray("hadiths")
-                buildList {
-                    val limit = minOf(hadithsJson.length(), 80)
-                    for (i in 0 until limit) {
-                        val h = hadithsJson.getJSONObject(i)
-                        val text = h.optString("text").trim()
-                        if (text.isNotEmpty()) {
-                            add(
-                                BukhariHadith(
-                                    number = h.optInt("hadithnumber", i + 1),
-                                    bookName = bookTitle,
-                                    arabicText = text
-                                )
-                            )
-                        }
-                    }
-                }
+                val label = if (bookId == "muslim") "صحيح مسلم" else "صحيح البخاري"
+                parseHadithsJson(file.readText(), label)
             }
         }
 
+    suspend fun downloadFullHadithBook(bookId: String): Result<List<BukhariHadith>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val edition = if (bookId == "muslim") "ara-muslim" else "ara-bukhari"
+                val file = File(cacheDir, "full_$edition.json")
+                val body = if (file.exists() && file.length() > 50_000L) {
+                    file.readText()
+                } else {
+                    val longClient = client.newBuilder()
+                        .readTimeout(90, TimeUnit.SECONDS)
+                        .connectTimeout(20, TimeUnit.SECONDS)
+                        .build()
+                    val url = "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions/$edition.json"
+                    val req = Request.Builder().url(url).build()
+                    val downloaded = longClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) throw IllegalStateException("تعذر تحميل الكتاب (${resp.code})")
+                        resp.body?.string() ?: throw IllegalStateException("استجابة فارغة")
+                    }
+                    file.writeText(downloaded)
+                    downloaded
+                }
+                val label = if (bookId == "muslim") "صحيح مسلم" else "صحيح البخاري"
+                parseHadithsJson(body, label)
+            }
+        }
+
+    private fun parseHadithsJson(body: String, defaultBookTitle: String): List<BukhariHadith> {
+        val root = JSONObject(body)
+        val sectionsMap = root.optJSONObject("metadata")?.optJSONObject("sections")
+        val hadithsJson = root.getJSONArray("hadiths")
+        return buildList(hadithsJson.length()) {
+            for (i in 0 until hadithsJson.length()) {
+                val h = hadithsJson.getJSONObject(i)
+                val text = h.optString("text").trim()
+                if (text.isNotEmpty()) {
+                    val secNum = h.optJSONObject("reference")?.optInt("book", 0) ?: 0
+                    val bookTitle = if (secNum > 0 && sectionsMap != null) {
+                        sectionsMap.optString(secNum.toString()).takeIf { it.isNotBlank() } ?: defaultBookTitle
+                    } else {
+                        defaultBookTitle
+                    }
+                    add(
+                        BukhariHadith(
+                            number = h.optInt("hadithnumber", i + 1),
+                            bookName = bookTitle,
+                            arabicText = text
+                        )
+                    )
+                }
+            }
+        }
+    }
+
     suspend fun getAdhanCatalog(): Result<List<MuezzinInfo>> = withContext(Dispatchers.IO) {
         runCatching {
-            val cacheFile = File(cacheDir, "adhan_catalog.json")
-            val bodyAndBranch: Pair<String, String> = if (cacheFile.exists() && cacheFile.length() > 200) {
-                val cached = cacheFile.readText()
-                val firstNl = cached.indexOf('\n')
-                if (firstNl in 1..20 && (cached.startsWith("main\n") || cached.startsWith("master\n"))) {
-                    cached.substring(firstNl + 1) to cached.substring(0, firstNl)
-                } else {
-                    cached to "main"
-                }
-            } else {
-                val (raw, branch) = try {
-                    fetchString("https://api.github.com/repos/Kiwifu/adhan-mp3/git/trees/main?recursive=1") to "main"
-                } catch (_: Exception) {
-                    fetchString("https://api.github.com/repos/Kiwifu/adhan-mp3/git/trees/master?recursive=1") to "master"
-                }
-                cacheFile.writeText("$branch\n$raw")
-                raw to branch
-            }
-            val tree = JSONObject(bodyAndBranch.first).getJSONArray("tree")
-            val remoteList = buildList {
-                var idx = 0
-                for (i in 0 until tree.length()) {
-                    val item = tree.getJSONObject(i)
-                    if (item.optString("type") == "blob") {
-                        val path = item.optString("path")
-                        if (path.endsWith(".mp3", ignoreCase = true)) {
-                            add(AdhanData.buildMuezzinFromPath(idx++, bodyAndBranch.second, path))
+            val remoteList = mutableListOf<MuezzinInfo>()
+            val repos = listOf(
+                Triple("Kiwifu/adhan-mp3", "gh1", "adhan_catalog_kiwifu.json"),
+                Triple("abodehq/Athan-MP3", "gh2", "adhan_catalog_abodehq.json")
+            )
+            for ((repoSlug, prefix, cacheName) in repos) {
+                runCatching {
+                    val cacheFile = File(cacheDir, cacheName)
+                    val bodyAndBranch: Pair<String, String> = if (cacheFile.exists() && cacheFile.length() > 200) {
+                        val cached = cacheFile.readText()
+                        val firstNl = cached.indexOf('\n')
+                        if (firstNl in 1..20 && (cached.startsWith("main\n") || cached.startsWith("master\n"))) {
+                            cached.substring(firstNl + 1) to cached.substring(0, firstNl)
+                        } else {
+                            cached to "main"
+                        }
+                    } else {
+                        val (raw, branch) = try {
+                            fetchString("https://api.github.com/repos/$repoSlug/git/trees/main?recursive=1") to "main"
+                        } catch (_: Exception) {
+                            fetchString("https://api.github.com/repos/$repoSlug/git/trees/master?recursive=1") to "master"
+                        }
+                        cacheFile.writeText("$branch\n$raw")
+                        raw to branch
+                    }
+                    val tree = JSONObject(bodyAndBranch.first).getJSONArray("tree")
+                    var idx = 0
+                    for (i in 0 until tree.length()) {
+                        val item = tree.getJSONObject(i)
+                        if (item.optString("type") == "blob") {
+                            val path = item.optString("path")
+                            if (path.endsWith(".mp3", ignoreCase = true)) {
+                                remoteList.add(
+                                    AdhanData.buildMuezzinFromPath(
+                                        index = idx++,
+                                        branch = bodyAndBranch.second,
+                                        rawPath = path,
+                                        repoSlug = repoSlug,
+                                        idPrefix = prefix
+                                    )
+                                )
+                            }
                         }
                     }
                 }
             }
-            (AdhanData.starterMuezzins + remoteList).distinctBy { it.id }
+            AdhanData.deduplicate(AdhanData.starterMuezzins + remoteList)
         }
     }
 

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تطبيق نور — رفيقك الإسلامي اليومي</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Tajawal", Arial, sans-serif;
+      background: linear-gradient(160deg, #073226, #0d5440 60%, #06261d);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      max-width: 560px;
+      width: 100%;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(246,217,146,0.35);
+      border-radius: 24px;
+      padding: 32px 24px;
+      text-align: center;
+      backdrop-filter: blur(8px);
+    }
+    .crest {
+      width: 84px;
+      height: 84px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(246,217,146,0.18);
+      border: 1.5px solid rgba(246,217,146,0.55);
+      color: #f6d992;
+      font-size: 2rem;
+      font-weight: 700;
+    }
+    h1 { margin: 0 0 8px; color: #f6d992; font-size: 1.8rem; }
+    p { color: #dceee7; line-height: 1.8; margin: 0 0 20px; }
+    .actions { display: flex; flex-direction: column; gap: 12px; }
+    a.btn {
+      display: block;
+      text-decoration: none;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-weight: 700;
+      transition: opacity 0.2s;
+    }
+    a.primary { background: #f6d992; color: #073125; }
+    a.secondary { border: 1px solid rgba(246,217,146,0.5); color: #f6d992; }
+    a.btn:hover { opacity: 0.9; }
+    .note { margin-top: 18px; font-size: 0.85rem; color: #b7d7ca; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="crest">نور</div>
+    <h1>تطبيق نور — رفيقك الإسلامي اليومي</h1>
+    <p>
+      يهدف مروان من خلال تطبيق نور إلى توفير رفيق إسلامي مجاني وخالٍ من الإعلانات:
+      مواقيت الصلاة والأذان التلقائي، بوصلة القبلة، القرآن الكريم وتحفيظ الـ 60 حزباً،
+      صحيح البخاري وصحيح مسلم، الأذكار الصوتية، التجويد والفقه، وقصص وعبر.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/Maro1226-ma/-2/actions">صفحة تحميل أحدث نسخة APK</a>
+      <a class="btn secondary" href="privacy-policy.html">سياسة الخصوصية | Privacy Policy</a>
+    </div>
+    <p class="note">معرّف الحزمة: com.aistudio.noorislamic.pmmdus</p>
+  </div>
+</body>
+</html>

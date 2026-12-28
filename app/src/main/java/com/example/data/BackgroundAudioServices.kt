@@ -49,7 +49,7 @@ class BackgroundAudioPrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_MUEZZIN_URL, value).apply()
 
     var enabledAdhanPrayers: Set<String>
-        get() = prefs.getStringSet(KEY_ENABLED_PRAYERS, emptySet())?.toSet() ?: emptySet()
+        get() = prefs.getStringSet(KEY_ENABLED_PRAYERS, DEFAULT_ALL_PRAYERS)?.toSet() ?: DEFAULT_ALL_PRAYERS
         set(value) = prefs.edit().putStringSet(KEY_ENABLED_PRAYERS, value.toSet()).apply()
 
     var activeLat: Double
@@ -113,7 +113,7 @@ class BackgroundAudioPrefs(context: Context) {
         set(value) = prefs.edit().putString(KEY_VOICE_RECITER_ID, value.ifBlank { "alafasy" }).apply()
 
     var preAdhanEnabled: Boolean
-        get() = prefs.getBoolean(KEY_PRE_ADHAN_ENABLED, false)
+        get() = prefs.getBoolean(KEY_PRE_ADHAN_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_PRE_ADHAN_ENABLED, value).apply()
 
     var preAdhanMinutesBefore: Int
@@ -248,6 +248,7 @@ class BackgroundAudioPrefs(context: Context) {
         private const val KEY_PRE_ADHAN_MINUTES = "pre_adhan_minutes"
         private const val KEY_PRAYER_SHADE_ENABLED = "prayer_shade_enabled"
         private const val PHRASE_DELIMITER = "|||"
+        val DEFAULT_ALL_PRAYERS: Set<String> = setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA")
     }
 }
 

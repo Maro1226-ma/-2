@@ -76,6 +76,10 @@ class PreferencesRepository(private val context: Context) {
         val PRE_ADHAN_MINUTES_BEFORE = intPreferencesKey("pre_adhan_minutes_before")
         val SHARE_APP_LINK = stringPreferencesKey("share_app_link")
         val PRAYER_SHADE_NOTIFICATION_ENABLED = booleanPreferencesKey("prayer_shade_notification_enabled")
+        val AUTH_CHOICE_COMPLETED = booleanPreferencesKey("auth_choice_completed")
+        val ADHAN_AUTO_ENABLED_V2 = booleanPreferencesKey("adhan_auto_enabled_v2")
+        val LOCATION_PROMPT_DISMISSED = booleanPreferencesKey("location_prompt_dismissed")
+        val PARADISE_SCENE_JSON = stringPreferencesKey("paradise_scene_json")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.noorDataStore.data.map { prefs ->
@@ -143,7 +147,11 @@ class PreferencesRepository(private val context: Context) {
             muhasabahNote = prefs[Keys.MUHASABAH_NOTE].orEmpty(),
             enabledReminderIds = prefs[Keys.ENABLED_REMINDERS] ?: emptySet(),
             selectedMuezzinId = prefs[Keys.SELECTED_MUEZZIN_ID] ?: "ic_1",
-            enabledAdhanPrayers = prefs[Keys.ENABLED_ADHAN_PRAYERS] ?: emptySet(),
+            enabledAdhanPrayers = if (prefs[Keys.ADHAN_AUTO_ENABLED_V2] == true) {
+                prefs[Keys.ENABLED_ADHAN_PRAYERS] ?: setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA")
+            } else {
+                setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA")
+            },
             voiceDhikrEnabled = prefs[Keys.VOICE_DHIKR_ENABLED] ?: false,
             voiceDhikrIntervalMinutes = (prefs[Keys.VOICE_DHIKR_INTERVAL] ?: 10).coerceIn(5, 60),
             voiceDhikrRandomMode = prefs[Keys.VOICE_DHIKR_RANDOM] ?: true,
@@ -154,10 +162,16 @@ class PreferencesRepository(private val context: Context) {
             voiceDhikrTotalPlayed = prefs[Keys.VOICE_DHIKR_TOTAL_PLAYED] ?: 0,
             voiceDhikrLanguage = prefs[Keys.VOICE_DHIKR_LANGUAGE]?.takeIf { it in setOf("ar", "fr", "en") } ?: "ar",
             voiceDhikrReciterId = prefs[Keys.VOICE_DHIKR_RECITER_ID]?.takeIf { it.isNotBlank() } ?: "alafasy",
-            preAdhanAlertEnabled = prefs[Keys.PRE_ADHAN_ALERT_ENABLED] ?: false,
+            preAdhanAlertEnabled = prefs[Keys.PRE_ADHAN_ALERT_ENABLED] ?: true,
             preAdhanMinutesBefore = (prefs[Keys.PRE_ADHAN_MINUTES_BEFORE] ?: 10).coerceIn(5, 30),
-            shareAppLink = prefs[Keys.SHARE_APP_LINK]?.takeIf { it.isNotBlank() } ?: DEFAULT_SHARE_APP_LINK,
-            prayerShadeNotificationEnabled = prefs[Keys.PRAYER_SHADE_NOTIFICATION_ENABLED] ?: true
+            shareAppLink = prefs[Keys.SHARE_APP_LINK]
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && it != LEGACY_SHARE_APP_LINK }
+                ?: DEFAULT_SHARE_APP_LINK,
+            prayerShadeNotificationEnabled = prefs[Keys.PRAYER_SHADE_NOTIFICATION_ENABLED] ?: true,
+            authChoiceCompleted = prefs[Keys.AUTH_CHOICE_COMPLETED] ?: false,
+            locationPromptDismissed = prefs[Keys.LOCATION_PROMPT_DISMISSED] ?: false,
+            paradiseSceneJson = prefs[Keys.PARADISE_SCENE_JSON].orEmpty()
         )
     }
 
@@ -420,5 +434,28 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setPrayerShadeNotificationEnabled(enabled: Boolean) {
         context.noorDataStore.edit { it[Keys.PRAYER_SHADE_NOTIFICATION_ENABLED] = enabled }
+    }
+
+    suspend fun setAuthChoiceCompleted(completed: Boolean) {
+        context.noorDataStore.edit { it[Keys.AUTH_CHOICE_COMPLETED] = completed }
+    }
+
+    suspend fun markAdhanAutoEnabledOnce() {
+        context.noorDataStore.edit { prefs ->
+            if (prefs[Keys.ADHAN_AUTO_ENABLED_V2] != true) {
+                prefs[Keys.ADHAN_AUTO_ENABLED_V2] = true
+                prefs[Keys.ENABLED_ADHAN_PRAYERS] = setOf("FAJR", "DHUHR", "ASR", "MAGHRIB", "ISHA")
+                prefs[Keys.PRE_ADHAN_ALERT_ENABLED] = true
+                prefs[Keys.PRAYER_SHADE_NOTIFICATION_ENABLED] = true
+            }
+        }
+    }
+
+    suspend fun setLocationPromptDismissed(dismissed: Boolean) {
+        context.noorDataStore.edit { it[Keys.LOCATION_PROMPT_DISMISSED] = dismissed }
+    }
+
+    suspend fun setParadiseSceneJson(json: String) {
+        context.noorDataStore.edit { it[Keys.PARADISE_SCENE_JSON] = json }
     }
 }
