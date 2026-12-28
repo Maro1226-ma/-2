@@ -335,7 +335,7 @@ fun AuthScreen(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "مواقيت الصلاة، بوصلة القبلة الدوّارة، 100 مؤذن، القرآن الكريم، والأذكار الصوتية في الخلفية",
+                    text = "تطبيق مجاني بالكامل: مواقيت الصلاة، بوصلة القبلة، مؤذنون بدون تكرار، 60 حزباً للتحفيظ، ومكتبة كتب أوفلاين",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFFD6EAE2),
                     textAlign = TextAlign.Center
@@ -355,7 +355,7 @@ fun AuthScreen(
                 ) {
                     AuthFeatureRow(
                         icon = Icons.Rounded.VolumeUp,
-                        text = "أكثر من 100 مؤذن وتنبيه أذان يعمل حتى والشاشة مطفأة"
+                        text = "أذان تلقائي لجميع الصلوات يعمل مجاناً حتى والشاشة مطفأة"
                     )
                     AuthFeatureRow(
                         icon = Icons.Rounded.Explore,
@@ -481,7 +481,7 @@ fun AuthScreen(
                             .size(18.dp)
                     )
                     Text(
-                        text = "يمكنك اختيار حساب Gmail موجود أو إضافة/إنشاء حساب Google جديد مباشرة من نافذة التسجيل. لتفعيل تسجيل الدخول بالبريد وكلمة المرور العادية، يُرجى تفعيله يدوياً من لوحة Firebase Console.",
+                        text = "التطبيق مجاني 100%. إن كان لديك حساب Gmail فاضغط تسجيل الدخول لمزامنة تقدمك بأمان؛ وإن لم يكن لديك حساب فاضغط «متابعة بدون تسجيل الدخول» لاستخدام جميع المميزات مجاناً، ولن تظهر هذه الشاشة مرة أخرى.",
                         style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                         color = Color(0xFFDDEEE7)
                     )

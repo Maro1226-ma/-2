@@ -495,6 +495,8 @@ private fun MainViewport(
                     onBack = { viewModel.closeSubScreen() }
                 )
                 SubScreen.HADITH_CHECKER -> HadithCheckerScreen(
+                    state = state,
+                    onDownloadFullBook = { viewModel.downloadFullHadithBook(it) },
                     onBack = { viewModel.closeSubScreen() }
                 )
                 SubScreen.BUKHARI -> BukhariScreen(
@@ -523,6 +525,7 @@ private fun MainViewport(
                     onBack = { viewModel.closeSubScreen() }
                 )
                 SubScreen.STORIES -> StoriesScreen(
+                    stories = state.allStories,
                     onBack = { viewModel.closeSubScreen() }
                 )
                 SubScreen.FIQH_BOOK -> FiqhBookScreen(

@@ -56,23 +56,34 @@ import com.example.ui.theme.LocalNoorColors
 @Composable
 fun HadithCheckerScreen(
     onBack: () -> Unit,
+    state: NoorUiState = NoorUiState(),
+    onDownloadFullBook: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val noorColors = LocalNoorColors.current
     var query by remember { mutableStateOf("") }
     var selectedStatus by remember { mutableStateOf<HadithAuthenticityStatus?>(null) }
+    var visibleCount by remember(query, selectedStatus) { mutableStateOf(50) }
 
-    val filtered = remember(query, selectedStatus) {
+    val allEntries = remember(state.checkerSahihEntries) {
+        EncyclopediaContent.hadithChecks +
+            com.example.data.ExpandedHadithChecks.entries +
+            state.checkerSahihEntries
+    }
+
+    val filtered = remember(allEntries, query, selectedStatus) {
         val q = query.trim()
-        EncyclopediaContent.hadithChecks.filter { entry ->
+        allEntries.filter { entry ->
             (selectedStatus == null || entry.status == selectedStatus) &&
-                (q.isEmpty() || entry.narration.contains(q) || entry.keywords.contains(q) || entry.explanation.contains(q))
+                (q.isEmpty() || entry.narration.contains(q) || entry.keywords.contains(q) || entry.explanation.contains(q) || entry.source.contains(q))
         }
     }
+    val pageItems = remember(filtered, visibleCount) { filtered.take(visibleCount) }
 
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenTopBar(
             title = "التحقق من صحة الحديث",
-            subtitle = "صحيح • حسن • ضعيف • موضوع • إسرائيليات",
+            subtitle = "قاعدة فحص: ${allEntries.size} حديثاً (صحيح • حسن • ضعيف • موضوع)",
             onBack = onBack
         )
 
@@ -85,11 +96,71 @@ fun HadithCheckerScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (!state.isBukhariFullCached || !state.isMuslimFullCached) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = noorColors.goldContainer.copy(alpha = 0.55f)),
+                        border = BorderStroke(1.dp, noorColors.gold.copy(alpha = 0.45f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "وسّع الفاحص لأكثر من 10,000+ حديث صحيح أوفلاين",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "حمّل صحيح البخاري وصحيح مسلم مجاناً لمره واحدة ليتم البحث في جميع أحاديثهما هنا تلقائياً بدون إنترنت.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (!state.isBukhariFullCached) {
+                                    androidx.compose.material3.Button(
+                                        onClick = { onDownloadFullBook("bukhari") },
+                                        enabled = !state.isDownloadingFullBook,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        if (state.isDownloadingFullBook) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                        } else {
+                                            Text("تحميل البخاري")
+                                        }
+                                    }
+                                }
+                                if (!state.isMuslimFullCached) {
+                                    androidx.compose.material3.Button(
+                                        onClick = { onDownloadFullBook("muslim") },
+                                        enabled = !state.isDownloadingFullBook,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        if (state.isDownloadingFullBook) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                        } else {
+                                            Text("تحميل مسلم")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("ابحث عن لفظ الحديث أو القصة…") },
+                    placeholder = { Text("ابحث عن لفظ الحديث أو رقم الحديث أو المصدر…") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -107,7 +178,7 @@ fun HadithCheckerScreen(
                     FilterChip(
                         selected = selectedStatus == null,
                         onClick = { selectedStatus = null },
-                        label = { Text("الكل") }
+                        label = { Text("الكل (${allEntries.size})") }
                     )
                     HadithAuthenticityStatus.entries.forEach { st ->
                         FilterChip(
@@ -117,6 +188,14 @@ fun HadithCheckerScreen(
                         )
                     }
                 }
+            }
+
+            item {
+                Text(
+                    text = "النتائج: ${filtered.size} حديثاً (يُعرض ${pageItems.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             if (filtered.isEmpty()) {
@@ -133,7 +212,7 @@ fun HadithCheckerScreen(
                         ) {
                             Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = "لم يُعثر على هذه الرواية في قاعدة الفحص الموثقة. يُنصح بالرجوع إلى صحيح البخاري أو موقع الدرر السنية للتثبت من السند.",
+                                text = "لم يُعثر على هذه الرواية في قاعدة الفحص الموثقة. حمّل صحيح البخاري ومسلم أعلاه أو راجع موقع الدرر السنية للتثبت من السند.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -142,7 +221,7 @@ fun HadithCheckerScreen(
                     }
                 }
             } else {
-                items(filtered, key = { it.id }) { entry ->
+                items(pageItems, key = { it.id }) { entry ->
                     val badgeColor = when (entry.status) {
                         HadithAuthenticityStatus.SAHIH -> Color(0xFF0D7A52)
                         HadithAuthenticityStatus.HASAN -> Color(0xFF1F6E8C)
@@ -176,6 +255,17 @@ fun HadithCheckerScreen(
                             )
                             Text(entry.explanation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(entry.source, style = MaterialTheme.typography.labelSmall, color = badgeColor)
+                        }
+                    }
+                }
+                if (visibleCount < filtered.size) {
+                    item {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { visibleCount += 50 },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("عرض المزيد (${filtered.size - visibleCount} حديثاً متبقياً)")
                         }
                     }
                 }

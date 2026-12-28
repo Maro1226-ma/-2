@@ -33,7 +33,10 @@ import com.example.data.VoiceTtsState
 import com.example.data.DhikrCategory
 import com.example.data.DuaEntry
 import com.example.data.EncyclopediaContent
+import com.example.data.HadithAuthenticityStatus
+import com.example.data.HadithCheckEntry
 import com.example.data.IslamicApiRepository
+import com.example.data.StoryEntry
 import com.example.data.IslamicContent
 import com.example.data.DEFAULT_SHARE_APP_LINK
 import com.example.data.PrayerShadeNotifier
@@ -116,6 +119,8 @@ data class NoorUiState(
     // Assets data
     val allDuas: List<DuaEntry> = emptyList(),
     val allQuestions: List<QuizQuestion> = emptyList(),
+    val allStories: List<StoryEntry> = EncyclopediaContent.storiesList,
+    val checkerSahihEntries: List<HadithCheckEntry> = emptyList(),
     // Quran state
     val surahList: List<SurahMeta> = emptyList(),
     val isLoadingSurahList: Boolean = false,
@@ -176,16 +181,22 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val duas = AssetsLoader.loadAllDuas(application.applicationContext)
             val questions = AssetsLoader.loadAllQuestions(application.applicationContext)
-            _uiState.update { it.copy(allDuas = duas, allQuestions = questions) }
+            val stories = AssetsLoader.loadAllStories(application.applicationContext)
+            _uiState.update { it.copy(allDuas = duas, allQuestions = questions, allStories = stories) }
         }
 
         viewModelScope.launch {
             repository.markAdhanAutoEnabledOnce()
+            val bukhariCached = apiRepository.isFullHadithBookCached("bukhari")
+            val muslimCached = apiRepository.isFullHadithBookCached("muslim")
             _uiState.update {
                 it.copy(
-                    isBukhariFullCached = apiRepository.isFullHadithBookCached("bukhari"),
-                    isMuslimFullCached = apiRepository.isFullHadithBookCached("muslim")
+                    isBukhariFullCached = bukhariCached,
+                    isMuslimFullCached = muslimCached
                 )
+            }
+            if (bukhariCached || muslimCached) {
+                refreshCheckerSahihCache()
             }
         }
 
@@ -627,6 +638,7 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                             statusMessage = "تم حفظ $label كاملاً (${list.size} حديثاً) ويعمل الآن بدون إنترنت!"
                         )
                     }
+                    refreshCheckerSahihCache()
                 }
                 .onFailure {
                     _uiState.update {
@@ -637,6 +649,41 @@ class NoorViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+        }
+    }
+
+    private fun refreshCheckerSahihCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val combined = mutableListOf<HadithCheckEntry>()
+            if (apiRepository.isFullHadithBookCached("bukhari")) {
+                apiRepository.loadCachedFullHadithBook("bukhari").getOrNull()?.forEach { h ->
+                    combined.add(
+                        HadithCheckEntry(
+                            id = "bk_${h.number}_${combined.size}",
+                            narration = h.arabicText,
+                            keywords = "${h.bookName} ${h.number} البخاري",
+                            status = HadithAuthenticityStatus.SAHIH,
+                            explanation = "حديث صحيح مروي في صحيح الإمام البخاري — ${h.bookName}.",
+                            source = "صحيح البخاري (${h.number})"
+                        )
+                    )
+                }
+            }
+            if (apiRepository.isFullHadithBookCached("muslim")) {
+                apiRepository.loadCachedFullHadithBook("muslim").getOrNull()?.forEach { h ->
+                    combined.add(
+                        HadithCheckEntry(
+                            id = "ms_${h.number}_${combined.size}",
+                            narration = h.arabicText,
+                            keywords = "${h.bookName} ${h.number} مسلم",
+                            status = HadithAuthenticityStatus.SAHIH,
+                            explanation = "حديث صحيح مروي في صحيح الإمام مسلم — ${h.bookName}.",
+                            source = "صحيح مسلم (${h.number})"
+                        )
+                    )
+                }
+            }
+            _uiState.update { it.copy(checkerSahihEntries = combined) }
         }
     }
 

@@ -26,6 +26,9 @@ object AssetsLoader {
     @Volatile
     private var cachedQuestions: List<QuizQuestion>? = null
 
+    @Volatile
+    private var cachedStories: List<StoryEntry>? = null
+
     fun loadAllDuas(context: Context): List<DuaEntry> {
         cachedDuas?.let { return it }
         val files = listOf(
@@ -92,5 +95,36 @@ object AssetsLoader {
         }
         cachedQuestions = result
         return result
+    }
+
+    fun loadAllStories(context: Context): List<StoryEntry> {
+        cachedStories?.let { return it }
+        val files = listOf(
+            "stories_1.json",
+            "stories_2.json",
+            "stories_3.json"
+        )
+        val result = mutableListOf<StoryEntry>()
+        files.forEach { fileName ->
+            runCatching {
+                val raw = context.assets.open(fileName).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    result.add(
+                        StoryEntry(
+                            id = o.getString("id"),
+                            category = o.getString("c"),
+                            title = o.getString("t"),
+                            story = o.getString("s"),
+                            moral = o.getString("m")
+                        )
+                    )
+                }
+            }
+        }
+        val finalList = if (result.isNotEmpty()) result else EncyclopediaContent.storiesList
+        cachedStories = finalList
+        return finalList
     }
 }
