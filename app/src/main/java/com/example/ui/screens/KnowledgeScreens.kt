@@ -67,12 +67,12 @@ import com.example.ui.theme.LocalNoorColors
 fun SeerahScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val noorColors = LocalNoorColors.current
     val seerahBooks = remember { FreeBooksCatalog.booksByCategory(BookCategory.SEERAH) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0=خط السيرة, 1=كتب السيرة للتحميل
+    var activeTab by remember { mutableIntStateOf(0) } // 0=الكتب الكاملة PDF, 1=مراحل السيرة
 
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenTopBar(
-            title = "السيرة النبوية",
-            subtitle = "الخط الزمني • ${seerahBooks.size} كتب مجانية للتحميل أوفلاين",
+            title = "كتب السيرة النبوية الكاملة",
+            subtitle = "${seerahBooks.size} كتب أصلية كاملة PDF • مجانية أوفلاين بعد التحميل",
             onBack = onBack
         )
         Row(
@@ -87,20 +87,34 @@ fun SeerahScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             FilterChip(
                 selected = activeTab == 0,
                 onClick = { activeTab = 0 },
-                label = { Text("الخط الزمني للسيرة") },
-                modifier = Modifier.testTag("seerah_tab_timeline")
+                label = { Text("الكتب الكاملة PDF (${seerahBooks.size})") },
+                modifier = Modifier.testTag("seerah_tab_books")
             )
             FilterChip(
                 selected = activeTab == 1,
                 onClick = { activeTab = 1 },
-                label = { Text("كتب السيرة للتحميل (${seerahBooks.size})") },
-                modifier = Modifier.testTag("seerah_tab_books")
+                label = { Text("مراحل السيرة الزمنية") },
+                modifier = Modifier.testTag("seerah_tab_timeline")
             )
         }
 
-        if (activeTab == 1) {
+        if (activeTab == 0) {
             FreeBookLibraryView(
                 books = seerahBooks,
+                headerContent = {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = noorColors.goldContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "جميع كتب السيرة هنا هي النسخ الأصلية الكاملة بصيغة PDF (بدون ملخصات) — حمّلها مجاناً واقرأها بدون إنترنت داخل التطبيق.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = noorColors.onGoldContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .align(Alignment.CenterHorizontally)
@@ -209,7 +223,7 @@ fun TajweedScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "تشمل: تحفة الأطفال • المقدمة الجزرية • هداية المستفيد في أحكام التجويد • البرهان في تجويد القرآن — مجانية وتعمل أوفلاين بعد التحميل.",
+                            text = "نسخ أصلية كاملة بصيغة PDF: تحفة الأطفال • المقدمة الجزرية • هداية المستفيد في أحكام التجويد • البرهان في تجويد القرآن — مجانية وتعمل أوفلاين بعد التحميل.",
                             style = MaterialTheme.typography.bodySmall,
                             color = noorColors.onGoldContainer,
                             modifier = Modifier.padding(12.dp)
@@ -378,7 +392,7 @@ fun QuranicBooksScreen(
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenTopBar(
             title = "الكتب القرآنية والتفسير",
-            subtitle = "${quranicBooks.size} كتاباً مجانياً للتحميل والقراءة أوفلاين",
+            subtitle = "${quranicBooks.size} كتاباً أصلياً كاملاً PDF • مجاني أوفلاين بعد التحميل",
             onBack = onBack
         )
         FreeBookLibraryView(
@@ -526,13 +540,14 @@ fun StoriesScreen(
 
 @Composable
 fun FiqhBookScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val noorColors = LocalNoorColors.current
     val fiqhBooks = remember { FreeBooksCatalog.booksByCategory(BookCategory.FIQH) }
-    var activeTab by remember { mutableIntStateOf(0) } // 0=الفقه الميسّر, 1=مكتبة كتب الفقه (12)
+    var activeTab by remember { mutableIntStateOf(0) } // 0=الكتب الكاملة PDF (13), 1=مرجع الأبواب
 
     Column(modifier = modifier.fillMaxSize()) {
         SubScreenTopBar(
-            title = "الفقه الإسلامي",
-            subtitle = "ملخص الأبواب • ${fiqhBooks.size} كتاباً مجانياً للتحميل أوفلاين",
+            title = "كتب الفقه الإسلامي الكاملة",
+            subtitle = "${fiqhBooks.size} كتاباً أصلياً كاملاً PDF • مجاني أوفلاين بعد التحميل",
             onBack = onBack
         )
         Row(
@@ -547,20 +562,34 @@ fun FiqhBookScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             FilterChip(
                 selected = activeTab == 0,
                 onClick = { activeTab = 0 },
-                label = { Text("الفقه الميسّر") },
-                modifier = Modifier.testTag("fiqh_tab_summary")
+                label = { Text("الكتب الكاملة PDF (${fiqhBooks.size})") },
+                modifier = Modifier.testTag("fiqh_tab_books")
             )
             FilterChip(
                 selected = activeTab == 1,
                 onClick = { activeTab = 1 },
-                label = { Text("كتب الفقه للتحميل (${fiqhBooks.size})") },
-                modifier = Modifier.testTag("fiqh_tab_books")
+                label = { Text("مرجع الأبواب الفقهية") },
+                modifier = Modifier.testTag("fiqh_tab_summary")
             )
         }
 
-        if (activeTab == 1) {
+        if (activeTab == 0) {
             FreeBookLibraryView(
                 books = fiqhBooks,
+                headerContent = {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = noorColors.goldContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "جميع كتب الفقه هنا هي النسخ الأصلية الكاملة بصيغة PDF (بدون ملخصات) — قابلة للتحميل المجاني والقراءة الكاملة أوفلاين داخل التطبيق.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = noorColors.onGoldContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                },
                 modifier = Modifier
                     .weight(1f)
                     .align(Alignment.CenterHorizontally)

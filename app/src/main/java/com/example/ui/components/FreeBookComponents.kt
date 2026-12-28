@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,11 +21,9 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,15 +32,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,13 +52,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.data.BookLibraryManager
+import com.example.data.DownloadProgress
+import com.example.data.DownloadedPdfVolume
 import com.example.data.FreeBookEntry
+import com.example.data.RemotePdfVolume
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.LocalNoorColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun FreeBookLibraryView(
@@ -75,40 +75,196 @@ fun FreeBookLibraryView(
 
     var searchQuery by remember { mutableStateOf("") }
     var onlyDownloaded by remember { mutableStateOf(false) }
-    var downloadedIds by remember { mutableStateOf(BookLibraryManager.getDownloadedIds(context)) }
-    var downloadingId by remember { mutableStateOf<String?>(null) }
-    var readerBook by remember { mutableStateOf<FreeBookEntry?>(null) }
-
-    val bookIdsSet = remember(books) { books.map { it.id }.toSet() }
-    val downloadedCount = remember(downloadedIds, bookIdsSet) {
-        downloadedIds.count { it in bookIdsSet }
+    var downloadedCounts by remember(books) {
+        mutableStateOf(BookLibraryManager.getAllDownloadedBookCounts(context, books))
     }
 
-    val filtered = remember(books, searchQuery, onlyDownloaded, downloadedIds) {
+    var resolvingBookId by remember { mutableStateOf<String?>(null) }
+    var activeDownloadBookId by remember { mutableStateOf<String?>(null) }
+    var activeDownloadLabel by remember { mutableStateOf("") }
+    var activeProgress by remember { mutableStateOf<DownloadProgress?>(null) }
+    var activeDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var errorBanner by remember { mutableStateOf<String?>(null) }
+
+    // Volume picker modal when a book has multiple PDF volumes on Archive.org
+    var volumePickerBook by remember { mutableStateOf<FreeBookEntry?>(null) }
+    var volumePickerList by remember { mutableStateOf<List<RemotePdfVolume>>(emptyList()) }
+
+    // Active offline PDF reader
+    var readerBook by remember { mutableStateOf<FreeBookEntry?>(null) }
+    var readerVolume by remember { mutableStateOf<DownloadedPdfVolume?>(null) }
+
+    fun refreshCounts() {
+        downloadedCounts = BookLibraryManager.getAllDownloadedBookCounts(context, books)
+    }
+
+    fun startVolumeDownload(book: FreeBookEntry, volume: RemotePdfVolume) {
+        activeDownloadJob?.cancel()
+        errorBanner = null
+        activeDownloadBookId = book.id
+        activeDownloadLabel = volume.displayTitle
+        activeProgress = DownloadProgress(0L, volume.sizeBytes)
+        activeDownloadJob = scope.launch {
+            val res = BookLibraryManager.downloadVolume(context, book.id, volume) { p ->
+                activeProgress = p
+            }
+            activeDownloadBookId = null
+            activeProgress = null
+            activeDownloadLabel = ""
+            res.onSuccess { saved ->
+                refreshCounts()
+                // Open automatically right after download if it's a single-volume book
+                if (volumePickerBook == null) {
+                    readerBook = book
+                    readerVolume = saved
+                }
+            }.onFailure { err ->
+                errorBanner = "تعذّر تحميل «${book.title}»: ${err.message ?: "تحقق من اتصال الإنترنت."}"
+            }
+        }
+    }
+
+    // Active PDF viewer dialog
+    if (readerBook != null && readerVolume != null) {
+        val currentBook = readerBook!!
+        val currentVol = readerVolume!!
+        PdfBookViewerDialog(
+            bookTitle = currentBook.title,
+            volume = currentVol,
+            onDismiss = {
+                readerBook = null
+                readerVolume = null
+            },
+            onDeleteVolume = {
+                scope.launch {
+                    BookLibraryManager.deleteVolume(context, currentBook.id, currentVol.volumeIndex)
+                    refreshCounts()
+                    readerBook = null
+                    readerVolume = null
+                }
+            }
+        )
+    }
+
+    // Multi-volume picker dialog (for reading downloaded volumes or downloading new volumes)
+    volumePickerBook?.let { book ->
+        val downloadedNow = remember(book.id, downloadedCounts) {
+            BookLibraryManager.getDownloadedVolumes(context, book.id)
+        }
+        AlertDialog(
+            onDismissRequest = { volumePickerBook = null },
+            title = {
+                Text(
+                    text = book.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = AmiriFontFamily, fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    item {
+                        Text(
+                            text = "اختر الجزء للتحميل أو القراءة أوفلاين (نسخ PDF أصلية كاملة):",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (volumePickerList.isEmpty()) {
+                        items(downloadedNow, key = { "dl_${it.volumeIndex}" }) { dv ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(dv.displayTitle, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold))
+                                        Text("أوفلاين ✓ • ${dv.sizeLabel}", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Button(onClick = {
+                                        volumePickerBook = null
+                                        readerBook = book
+                                        readerVolume = dv
+                                    }) { Text("قراءة") }
+                                }
+                            }
+                        }
+                    } else {
+                        items(volumePickerList, key = { "${it.archiveId}_${it.volumeIndex}" }) { rv ->
+                            val localMatch = downloadedNow.firstOrNull { it.volumeIndex == rv.volumeIndex }
+                            val isThisDownloading = activeDownloadBookId == book.id && activeDownloadLabel == rv.displayTitle
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (localMatch != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(rv.displayTitle, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
+                                            Text(
+                                                text = if (localMatch != null) "أوفلاين ✓ • ${localMatch.sizeLabel}" else rv.sizeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        if (localMatch != null) {
+                                            Button(onClick = {
+                                                volumePickerBook = null
+                                                readerBook = book
+                                                readerVolume = localMatch
+                                            }) { Text("قراءة") }
+                                        } else {
+                                            Button(
+                                                enabled = activeDownloadBookId == null,
+                                                onClick = { startVolumeDownload(book, rv) }
+                                            ) { Text("تحميل") }
+                                        }
+                                    }
+                                    if (isThisDownloading) {
+                                        val p = activeProgress
+                                        if (p != null && p.percent >= 0) {
+                                            LinearProgressIndicator(progress = { p.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                                        } else {
+                                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { volumePickerBook = null }) { Text("إغلاق") }
+            }
+        )
+    }
+
+    val filtered = remember(books, searchQuery, onlyDownloaded, downloadedCounts) {
         val q = searchQuery.trim()
         books.filter { book ->
-            val matchDl = !onlyDownloaded || book.id in downloadedIds
+            val matchDl = !onlyDownloaded || (downloadedCounts[book.id] ?: 0) > 0
             val matchQ = q.isEmpty() ||
                 book.title.contains(q) ||
                 book.author.contains(q) ||
                 book.description.contains(q)
             matchDl && matchQ
         }
-    }
-
-    readerBook?.let { currentBook ->
-        FreeBookReaderDialog(
-            book = currentBook,
-            isOfflineCopy = currentBook.id in downloadedIds,
-            onDismiss = { readerBook = null },
-            onDeleteOffline = {
-                scope.launch {
-                    BookLibraryManager.deleteBook(context, currentBook.id)
-                    downloadedIds = BookLibraryManager.getDownloadedIds(context)
-                    readerBook = null
-                }
-            }
-        )
     }
 
     LazyColumn(
@@ -120,6 +276,23 @@ fun FreeBookLibraryView(
     ) {
         if (headerContent != null) {
             item { headerContent() }
+        }
+
+        if (errorBanner != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorBanner.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
         }
 
         item {
@@ -152,7 +325,7 @@ fun FreeBookLibraryView(
                 FilterChip(
                     selected = onlyDownloaded,
                     onClick = { onlyDownloaded = true },
-                    label = { Text("المحمّلة أوفلاين ($downloadedCount)") }
+                    label = { Text("المحمّلة أوفلاين (${downloadedCounts.size})") }
                 )
             }
         }
@@ -166,7 +339,7 @@ fun FreeBookLibraryView(
                 ) {
                     Text(
                         text = if (onlyDownloaded) {
-                            "لم تقم بتحميل أي كتاب في هذا القسم بعد. اضغط على «تحميل مجاني» لحفظ الكتاب للقراءة بدون إنترنت."
+                            "لم تقم بتحميل أي كتاب كامل في هذا القسم بعد. اضغط على «تحميل الكتاب الكامل PDF» لحفظ النسخة الأصلية على جهازك."
                         } else {
                             "لا توجد نتائج مطابقة للبحث."
                         },
@@ -178,10 +351,11 @@ fun FreeBookLibraryView(
             }
         } else {
             items(filtered, key = { it.id }) { book ->
-                val isDownloaded = book.id in downloadedIds
-                val isDownloading = downloadingId == book.id
-                val sizeKb = remember(isDownloaded, book.id) {
-                    if (isDownloaded) BookLibraryManager.getFileSizeKb(context, book.id) else 0
+                val dlCount = downloadedCounts[book.id] ?: 0
+                val isResolving = resolvingBookId == book.id
+                val isDownloading = activeDownloadBookId == book.id
+                val sizeLabel = remember(dlCount, book.id) {
+                    if (dlCount > 0) BookLibraryManager.getTotalSizeLabel(context, book.id) else ""
                 }
 
                 Card(
@@ -192,7 +366,7 @@ fun FreeBookLibraryView(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(
                         1.dp,
-                        if (isDownloaded) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        if (dlCount > 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                         else MaterialTheme.colorScheme.outlineVariant
                     )
                 ) {
@@ -210,13 +384,13 @@ fun FreeBookLibraryView(
                                 color = noorColors.goldContainer
                             ) {
                                 Text(
-                                    text = book.levelTag,
+                                    text = book.editionLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = noorColors.onGoldContainer,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
-                            if (isDownloaded) {
+                            if (dlCount > 0) {
                                 Surface(
                                     shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.primaryContainer
@@ -233,7 +407,7 @@ fun FreeBookLibraryView(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = "أوفلاين ✓ ($sizeKb ك.ب)",
+                                            text = if (dlCount == 1) "أوفلاين ✓ ($sizeLabel)" else "$dlCount مجلدات ($sizeLabel)",
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
@@ -251,7 +425,7 @@ fun FreeBookLibraryView(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "${book.author} • ${book.pagesHint}",
+                            text = "المؤلف: ${book.author}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -261,17 +435,56 @@ fun FreeBookLibraryView(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
+                        if (isDownloading) {
+                            val p = activeProgress
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (p != null && p.percent >= 0) {
+                                    LinearProgressIndicator(
+                                        progress = { p.percent / 100f },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    val dlMb = String.format(Locale.US, "%.1f", p.downloadedBytes / (1024.0 * 1024.0))
+                                    val totMb = String.format(Locale.US, "%.1f", p.totalBytes / (1024.0 * 1024.0))
+                                    Text(
+                                        text = "جاري تنزيل الكتاب الكامل: ${p.percent}% ($dlMb / $totMb م.ب)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    Text(
+                                        text = "جاري تنزيل ملف PDF الكامل…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    activeDownloadJob?.cancel()
+                                    activeDownloadBookId = null
+                                    activeProgress = null
+                                }) {
+                                    Text("إلغاء التنزيل")
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (isDownloaded) {
+                            if (dlCount > 0) {
                                 Button(
                                     onClick = {
-                                        scope.launch {
-                                            val offline = BookLibraryManager.readOfflineBook(context, book.id)
-                                            readerBook = offline ?: book
+                                        val vols = BookLibraryManager.getDownloadedVolumes(context, book.id)
+                                        if (vols.size == 1) {
+                                            readerBook = book
+                                            readerVolume = vols.first()
+                                        } else {
+                                            volumePickerList = emptyList()
+                                            volumePickerBook = book
                                         }
                                     },
                                     shape = RoundedCornerShape(14.dp),
@@ -287,15 +500,34 @@ fun FreeBookLibraryView(
                                 IconButton(
                                     onClick = {
                                         scope.launch {
-                                            BookLibraryManager.deleteBook(context, book.id)
-                                            downloadedIds = BookLibraryManager.getDownloadedIds(context)
+                                            resolvingBookId = book.id
+                                            BookLibraryManager.resolvePdfVolumes(book)
+                                                .onSuccess { vols ->
+                                                    volumePickerList = vols
+                                                    volumePickerBook = book
+                                                }
+                                                .onFailure {
+                                                    errorBanner = "تعذّر جلب بقية الأجزاء حالياً."
+                                                }
+                                            resolvingBookId = null
+                                        }
+                                    },
+                                    enabled = !isResolving
+                                ) {
+                                    Icon(Icons.Outlined.Download, contentDescription = "إدارة وتحميل الأجزاء")
+                                }
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            BookLibraryManager.deleteAllVolumes(context, book.id)
+                                            refreshCounts()
                                         }
                                     },
                                     modifier = Modifier.testTag("delete_book_${book.id}")
                                 ) {
                                     Icon(
                                         Icons.Outlined.DeleteOutline,
-                                        contentDescription = "حذف النسخة المحملة",
+                                        contentDescription = "حذف الكتاب المحمل",
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 }
@@ -303,20 +535,31 @@ fun FreeBookLibraryView(
                                 Button(
                                     onClick = {
                                         scope.launch {
-                                            downloadingId = book.id
-                                            BookLibraryManager.downloadBookOffline(context, book)
-                                            downloadedIds = BookLibraryManager.getDownloadedIds(context)
-                                            downloadingId = null
+                                            errorBanner = null
+                                            resolvingBookId = book.id
+                                            BookLibraryManager.resolvePdfVolumes(book)
+                                                .onSuccess { vols ->
+                                                    if (vols.size == 1) {
+                                                        startVolumeDownload(book, vols.first())
+                                                    } else {
+                                                        volumePickerList = vols
+                                                        volumePickerBook = book
+                                                    }
+                                                }
+                                                .onFailure { err ->
+                                                    errorBanner = "تعذّر الوصول لملف «${book.title}»: ${err.message ?: "تحقق من الإنترنت."}"
+                                                }
+                                            resolvingBookId = null
                                         }
                                     },
-                                    enabled = !isDownloading,
+                                    enabled = !isResolving && !isDownloading && activeDownloadBookId == null,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
                                         .testTag("download_book_${book.id}")
                                 ) {
-                                    if (isDownloading) {
+                                    if (isResolving) {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
                                             strokeWidth = 2.dp,
@@ -325,17 +568,17 @@ fun FreeBookLibraryView(
                                     } else {
                                         Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.size(6.dp))
-                                        Text("تحميل مجاني أوفلاين")
+                                        Text("تحميل الكتاب الكامل PDF")
                                     }
                                 }
                                 OutlinedButton(
-                                    onClick = { readerBook = book },
+                                    onClick = { BookLibraryManager.openUrl(context, book.sourcePageUrl) },
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .height(48.dp)
-                                        .testTag("preview_book_${book.id}")
+                                        .testTag("source_book_${book.id}")
                                 ) {
-                                    Text("تصفح")
+                                    Icon(Icons.Outlined.OpenInNew, contentDescription = "فتح صفحة المصدر", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -345,178 +588,5 @@ fun FreeBookLibraryView(
         }
 
         item { Spacer(modifier = Modifier.height(16.dp)) }
-    }
-}
-
-@Composable
-fun FreeBookReaderDialog(
-    book: FreeBookEntry,
-    isOfflineCopy: Boolean,
-    onDismiss: () -> Unit,
-    onDeleteOffline: (() -> Unit)? = null
-) {
-    val context = LocalContext.current
-    val noorColors = LocalNoorColors.current
-    var fontSizeSp by remember { mutableFloatStateOf(18f) }
-    var search by remember { mutableStateOf("") }
-    var activeBook by remember(book.id) { mutableStateOf(book) }
-
-    LaunchedEffect(book.id, isOfflineCopy) {
-        if (isOfflineCopy) {
-            BookLibraryManager.readOfflineBook(context, book.id)?.let { activeBook = it }
-        }
-    }
-
-    val filteredChapters = remember(activeBook, search) {
-        val q = search.trim()
-        if (q.isEmpty()) activeBook.chapters
-        else activeBook.chapters.filter { it.title.contains(q) || it.body.contains(q) }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, contentDescription = "إغلاق القارئ")
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = activeBook.title,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = AmiriFontFamily,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = if (isOfflineCopy) "نسخة محفوظة أوفلاين • ${activeBook.author}" else activeBook.author,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { fontSizeSp = (fontSizeSp - 2f).coerceAtLeast(14f) }) {
-                            Icon(Icons.Rounded.Remove, contentDescription = "تصغير الخط")
-                        }
-                        IconButton(onClick = { fontSizeSp = (fontSizeSp + 2f).coerceAtMost(28f) }) {
-                            Icon(Icons.Rounded.Add, contentDescription = "تكبير الخط")
-                        }
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .widthIn(max = 680.dp)
-                        .align(Alignment.CenterHorizontally),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        OutlinedTextField(
-                            value = search,
-                            onValueChange = { search = it },
-                            placeholder = { Text("ابحث داخل أبواب الكتاب…") },
-                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    items(filteredChapters) { chapter ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = chapter.title,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontFamily = AmiriFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = (fontSizeSp + 3f).sp
-                                        ),
-                                        color = noorColors.gold,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            shareArabicText(
-                                                context,
-                                                "${activeBook.title} — ${chapter.title}\n\n${chapter.body}",
-                                                activeBook.title
-                                            )
-                                        }
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.Share,
-                                            contentDescription = "مشاركة الفصل",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Text(
-                                    text = chapter.body,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontFamily = AmiriFontFamily,
-                                        fontSize = fontSizeSp.sp,
-                                        lineHeight = (fontSizeSp * 1.85f).sp
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
-                    if (isOfflineCopy && onDeleteOffline != null) {
-                        item {
-                            OutlinedButton(
-                                onClick = onDeleteOffline,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("حذف النسخة المحملة من الجهاز")
-                            }
-                        }
-                    }
-
-                    item { Spacer(modifier = Modifier.height(16.dp)) }
-                }
-            }
-        }
     }
 }
